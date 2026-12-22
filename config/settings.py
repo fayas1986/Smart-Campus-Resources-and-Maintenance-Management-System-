@@ -43,14 +43,20 @@ TEMPLATES = [{
     ]},
 }]
 WSGI_APPLICATION = "config.wsgi.application"
+DB_PORT = os.getenv("DB_PORT", "3306")
+DB_OPTIONS = {"charset": "utf8mb4", "init_command": "SET sql_mode='STRICT_TRANS_TABLES'"}
+if os.getenv("DB_SSL", "False").lower() == "true" or DB_PORT == "4000":
+    import certifi
+    DB_OPTIONS["ssl"] = {"ca": certifi.where()}
+
 DATABASES = {"default": {
     "ENGINE": "django.db.backends.mysql",
     "NAME": os.getenv("DB_NAME", "academia_connect"),
     "USER": os.getenv("DB_USER", "root"),
     "PASSWORD": os.getenv("DB_PASSWORD", ""),
     "HOST": os.getenv("DB_HOST", "127.0.0.1"),
-    "PORT": os.getenv("DB_PORT", "3306"),
-    "OPTIONS": {"charset": "utf8mb4", "init_command": "SET sql_mode='STRICT_TRANS_TABLES'"},
+    "PORT": DB_PORT,
+    "OPTIONS": DB_OPTIONS,
 }}
 AUTH_PASSWORD_VALIDATORS = [
     {"NAME": "django.contrib.auth.password_validation.UserAttributeSimilarityValidator"},

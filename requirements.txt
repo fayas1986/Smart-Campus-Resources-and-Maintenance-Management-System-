@@ -1,5 +1,6 @@
 Django>=5.2,<5.3
 PyMySQL>=1.1.0
+certifi>=2024.0
 python-dotenv>=1.0
 Pillow>=10.0
 gunicorn>=22.0
