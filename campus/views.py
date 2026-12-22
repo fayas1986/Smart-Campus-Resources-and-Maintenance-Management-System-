@@ -62,6 +62,8 @@ def campus_search(request):
         )
         if role in ("student", "staff"):
             ticket_qs = ticket_qs.filter(reported_by=request.user)
+        elif role == "faculty":
+            ticket_qs = ticket_qs.filter(Q(reported_by=request.user) | Q(assigned_to=request.user))
         tickets = ticket_qs
 
         if sort_by == "name":
@@ -251,6 +253,8 @@ def classroom_detail(request, pk):
     req_qs = room.maintenance_requests.order_by("-created_at")
     if role in ("student", "staff"):
         req_qs = req_qs.filter(reported_by=request.user)
+    elif role == "faculty":
+        req_qs = req_qs.filter(Q(reported_by=request.user) | Q(assigned_to=request.user))
     return render(request, "campus/classroom_detail.html", {
         "room": room,
         "assets": room.assets.select_related("category").all(),
@@ -673,8 +677,13 @@ def student_list(request):
 def student_detail(request, pk):
     student = get_object_or_404(Student.objects.select_related("department", "user"), pk=pk)
     role = get_user_role(request.user)
-    can_view_complaints = role not in ("student", "staff") or (student.user_id and student.user_id == request.user.id)
-    complaints = MaintenanceRequest.objects.select_related("room", "asset", "assigned_to").filter(reported_by=student.user).order_by("-created_at") if (student.user_id and can_view_complaints) else MaintenanceRequest.objects.none()
+    can_view_complaints = role in ("admin", "technician") or (student.user_id and student.user_id == request.user.id)
+    if student.user_id and can_view_complaints:
+        complaints = MaintenanceRequest.objects.select_related("room", "asset", "assigned_to").filter(reported_by=student.user).order_by("-created_at")
+    elif student.user_id and role == "faculty":
+        complaints = MaintenanceRequest.objects.select_related("room", "asset", "assigned_to").filter(reported_by=student.user).filter(Q(reported_by=request.user) | Q(assigned_to=request.user)).order_by("-created_at")
+    else:
+        complaints = MaintenanceRequest.objects.none()
     pending_complaints = complaints.exclude(status__in=["resolved", "closed"])
     return render(request, "campus/student_detail.html", {
         "student": student,

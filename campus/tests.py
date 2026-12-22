@@ -127,3 +127,11 @@ class CampusAuditFixesTests(TestCase):
         self.client.post(reverse("maintenance_detail", args=[self.other_ticket.pk]), {"action": "mark_completed"})
         self.other_ticket.refresh_from_db()
         self.assertEqual(self.other_ticket.status, "open")
+
+        r_search = self.client.get(reverse("campus_search"), {"q": "Student 2 Ticket"})
+        self.assertEqual(r_search.context["total_hits"], 0)
+        self.assertNotContains(r_search, self.other_ticket.ticket_number)
+        r_cls = self.client.get(reverse("classroom_detail", args=[self.room.pk]))
+        self.assertNotContains(r_cls, "Student 2 Ticket")
+        r_stu = self.client.get(reverse("student_detail", args=[self.student2_rec.pk]))
+        self.assertNotContains(r_stu, "Student 2 Ticket")

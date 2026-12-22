@@ -72,12 +72,7 @@ DATABASES = {"default": {
     "CONN_MAX_AGE": int(os.getenv("DB_CONN_MAX_AGE", "300")),
     "OPTIONS": DB_OPTIONS,
 }}
-CACHES = {
-    "default": {
-        "BACKEND": "django.core.cache.backends.locmem.LocMemCache",
-    }
-}
-SESSION_ENGINE = "django.contrib.sessions.backends.cached_db"
+SESSION_ENGINE = "django.contrib.sessions.backends.db"
 AUTH_PASSWORD_VALIDATORS = [
     {"NAME": "django.contrib.auth.password_validation.UserAttributeSimilarityValidator"},
     {"NAME": "django.contrib.auth.password_validation.MinimumLengthValidator"},
