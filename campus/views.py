@@ -203,18 +203,17 @@ def records(request, section):
 def classroom_list(request):
     role = _user_role(request.user)
     status_filter = request.GET.get("status", "")
-    qs = Room.objects.select_related("building", "department").filter(room_type="classroom")
-    total_classrooms = qs.count()
-    available_count = qs.filter(status="available").count()
-    occupied_count = qs.filter(status__in=["occupied", "reserved"]).count()
-    maintenance_count = qs.filter(status="maintenance").count()
-    totals = qs.aggregate(
+    base_qs = Room.objects.select_related("building", "department").filter(room_type="classroom")
+    agg = base_qs.aggregate(
+        total=Count("id"),
+        available=Count("id", filter=Q(status="available")),
+        occupied=Count("id", filter=Q(status__in=["occupied", "reserved"])),
+        maintenance=Count("id", filter=Q(status="maintenance")),
+        projectors=Count("id", filter=Q(has_projector=True)),
         fans=Sum("fan_count"),
         lights=Sum("light_count"),
     )
-    projector_count = qs.filter(has_projector=True).count()
-    if status_filter in dict(Room.STATUSES):
-        qs = qs.filter(status=status_filter)
+    qs = base_qs.filter(status=status_filter) if status_filter in dict(Room.STATUSES) else base_qs
     page_obj, page_qs = _paginate(request, qs, per_page=10)
 
     return render(request, "campus/classrooms.html", {
@@ -223,13 +222,13 @@ def classroom_list(request):
         "page_qs": page_qs,
         "status_filter": status_filter,
         "statuses": Room.STATUSES,
-        "total_classrooms": total_classrooms,
-        "available_count": available_count,
-        "occupied_count": occupied_count,
-        "maintenance_count": maintenance_count,
-        "projector_count": projector_count,
-        "total_fans": totals["fans"] or 0,
-        "total_lights": totals["lights"] or 0,
+        "total_classrooms": agg["total"] or 0,
+        "available_count": agg["available"] or 0,
+        "occupied_count": agg["occupied"] or 0,
+        "maintenance_count": agg["maintenance"] or 0,
+        "projector_count": agg["projectors"] or 0,
+        "total_fans": agg["fans"] or 0,
+        "total_lights": agg["lights"] or 0,
         "user_role": role,
     })
 
@@ -310,28 +309,27 @@ def classroom_delete(request, pk):
 def lab_list(request):
     role = _user_role(request.user)
     status_filter = request.GET.get("status", "")
-    qs = Room.objects.select_related("building", "department").prefetch_related("assets").filter(room_type="laboratory")
-    total_labs = qs.count()
-    available_labs = qs.filter(status="available").count()
-    total_computers = qs.aggregate(n=Sum("computer_count"))["n"] or 0
-    lab_assets = Asset.objects.filter(room__room_type="laboratory")
-    available_equip = lab_assets.filter(status="available").aggregate(n=Sum("quantity"))["n"] or 0
-    damaged_equip = lab_assets.filter(status__in=["repair", "damaged"]).aggregate(n=Sum("quantity"))["n"] or 0
-    if status_filter in dict(Room.STATUSES):
-        qs = qs.filter(status=status_filter)
+    base_qs = Room.objects.select_related("building", "department").prefetch_related("assets").filter(room_type="laboratory")
+    lab_agg = base_qs.aggregate(
+        total=Count("id"),
+        available=Count("id", filter=Q(status="available")),
+        computers=Sum("computer_count"),
+    )
+    equip_agg = Asset.objects.filter(room__room_type="laboratory").aggregate(
+        avail=Sum("quantity", filter=Q(status="available")),
+        damaged=Sum("quantity", filter=Q(status__in=["repair", "damaged"])),
+    )
+    qs = base_qs.filter(status=status_filter) if status_filter in dict(Room.STATUSES) else base_qs
     page_obj, page_qs = _paginate(request, qs, per_page=10)
 
     labs_data = []
     for lab in page_obj:
         assets = lab.assets.all()
-        avail_qty = sum(a.quantity for a in assets if a.status == "available")
-        alloc_qty = sum(a.quantity for a in assets if a.status == "allocated")
-        dmg_qty = sum(a.quantity for a in assets if a.status in ("repair", "damaged"))
         labs_data.append({
             "room": lab,
-            "available_qty": avail_qty,
-            "allocated_qty": alloc_qty,
-            "damaged_qty": dmg_qty,
+            "available_qty": sum(a.quantity for a in assets if a.status == "available"),
+            "allocated_qty": sum(a.quantity for a in assets if a.status == "allocated"),
+            "damaged_qty": sum(a.quantity for a in assets if a.status in ("repair", "damaged")),
         })
 
     return render(request, "campus/labs.html", {
@@ -340,11 +338,11 @@ def lab_list(request):
         "page_qs": page_qs,
         "status_filter": status_filter,
         "statuses": Room.STATUSES,
-        "total_labs": total_labs,
-        "available_labs": available_labs,
-        "total_computers": total_computers,
-        "available_equip": available_equip,
-        "damaged_equip": damaged_equip,
+        "total_labs": lab_agg["total"] or 0,
+        "available_labs": lab_agg["available"] or 0,
+        "total_computers": lab_agg["computers"] or 0,
+        "available_equip": equip_agg["avail"] or 0,
+        "damaged_equip": equip_agg["damaged"] or 0,
         "user_role": role,
     })
 
@@ -454,11 +452,15 @@ def audit_logs(request):
 def resource_list(request):
     role = _user_role(request.user)
     status_filter = request.GET.get("status", "")
-    all_assets = Asset.objects.all()
-    total_qty = all_assets.aggregate(n=Sum("quantity"))["n"] or 0
+    asset_agg = Asset.objects.aggregate(
+        total=Sum("quantity"),
+        damaged=Sum("quantity", filter=Q(status__in=["repair", "damaged"])),
+        retired=Sum("quantity", filter=Q(status="retired")),
+    )
+    total_qty = asset_agg["total"] or 0
+    damaged_qty_total = asset_agg["damaged"] or 0
+    retired_qty_total = asset_agg["retired"] or 0
     allocated_qty_total = ResourceAllocation.objects.filter(returned_at__isnull=True).aggregate(n=Sum("quantity"))["n"] or 0
-    damaged_qty_total = all_assets.filter(status__in=["repair", "damaged"]).aggregate(n=Sum("quantity"))["n"] or 0
-    retired_qty_total = all_assets.filter(status="retired").aggregate(n=Sum("quantity"))["n"] or 0
     available_qty_total = max(0, total_qty - allocated_qty_total - damaged_qty_total - retired_qty_total)
 
     qs = Asset.objects.select_related("category", "room").prefetch_related("allocations").order_by("asset_tag")
@@ -571,10 +573,16 @@ def maintenance_list(request):
     if role in ("student", "faculty", "staff"):
         qs = qs.filter(reported_by=request.user)
 
-    total_count = qs.count()
-    pending_count = qs.exclude(status__in=["resolved", "closed"]).count()
-    urgent_count = qs.filter(priority__in=["high", "critical"]).exclude(status__in=["resolved", "closed"]).count()
-    completed_count = qs.filter(status__in=["resolved", "closed"]).count()
+    agg = qs.aggregate(
+        total=Count("id"),
+        pending=Count("id", filter=~Q(status__in=["resolved", "closed"])),
+        urgent=Count("id", filter=Q(priority__in=["high", "critical"]) & ~Q(status__in=["resolved", "closed"])),
+        completed=Count("id", filter=Q(status__in=["resolved", "closed"])),
+    )
+    total_count = agg["total"] or 0
+    pending_count = agg["pending"] or 0
+    urgent_count = agg["urgent"] or 0
+    completed_count = agg["completed"] or 0
 
     if status_filter in dict(MaintenanceRequest.STATUSES):
         qs = qs.filter(status=status_filter)
@@ -650,8 +658,12 @@ def delete_maintenance(request, pk):
 def student_list(request):
     role = _user_role(request.user)
     qs = Student.objects.select_related("department", "user").order_by("student_id")
-    my_complaints = MaintenanceRequest.objects.select_related("room", "asset", "assigned_to").filter(reported_by=request.user).order_by("-created_at")
-    pending_activities = my_complaints.exclude(status__in=["resolved", "closed"])
+    st_agg = qs.aggregate(
+        total=Count("id"),
+        active=Count("id", filter=Q(status="active")),
+    )
+    my_complaints = list(MaintenanceRequest.objects.select_related("room", "asset", "assigned_to").filter(reported_by=request.user).order_by("-created_at")[:10])
+    pending_activities = [t for t in my_complaints if t.status not in ("resolved", "closed")]
     available_resources = Asset.objects.filter(status="available").aggregate(n=Sum("quantity"))["n"] or 0
     page_obj, page_qs = _paginate(request, qs, per_page=10)
 
@@ -659,11 +671,11 @@ def student_list(request):
         "students": page_obj,
         "page_obj": page_obj,
         "page_qs": page_qs,
-        "total_students": qs.count(),
-        "active_students": qs.filter(status="active").count(),
-        "my_complaints": my_complaints[:10],
+        "total_students": st_agg["total"] or 0,
+        "active_students": st_agg["active"] or 0,
+        "my_complaints": my_complaints,
         "pending_activities": pending_activities,
-        "pending_count": pending_activities.count(),
+        "pending_count": len(pending_activities),
         "available_resources": available_resources,
         "user_role": role,
     })
