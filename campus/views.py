@@ -2,6 +2,7 @@ from django.contrib import messages
 from django.contrib.auth import get_user_model
 from django.contrib.auth.decorators import login_required
 from django.core.paginator import Paginator
+from django.db import connection
 from django.db.models import Count, Q, Sum, Value
 from django.db.models.functions import Concat
 from django.shortcuts import get_object_or_404, redirect, render
@@ -122,41 +123,44 @@ def dashboard(request):
     elif role in ("student", "faculty", "staff"):
         req_qs = req_qs.filter(reported_by=request.user)
 
+    with connection.cursor() as cur:
+        cur.execute("""
+            SELECT
+                (SELECT COUNT(*) FROM campus_student WHERE status = 'active'),
+                (SELECT COUNT(*) FROM campus_faculty),
+                (SELECT COUNT(*) FROM campus_course WHERE active = 1),
+                (SELECT COUNT(*) FROM campus_room),
+                (SELECT COUNT(*) FROM campus_room WHERE status = 'available'),
+                (SELECT COALESCE(SUM(quantity), 0) FROM campus_asset),
+                (SELECT COUNT(*) FROM campus_asset WHERE status IN ('repair', 'damaged')),
+                (SELECT COALESCE(SUM(amount), 0) FROM campus_feetransaction WHERE status = 'paid'),
+                (SELECT COALESCE(SUM(amount), 0) FROM campus_feetransaction WHERE status = 'pending'),
+                (SELECT COALESCE(SUM(amount), 0) FROM campus_feetransaction WHERE status = 'overdue')
+        """)
+        sc, fc, cc, rt, ra, at, ar, fp, fpn, fo = cur.fetchone()
+
     issue_statuses = list(MaintenanceRequest.objects.values("status").annotate(total=Count("id")))
     open_issues = sum(x["total"] for x in issue_statuses if x["status"] not in ("resolved", "closed"))
-    room_agg = Room.objects.aggregate(
-        total=Count("id"),
-        available=Count("id", filter=Q(status="available")),
-    )
-    asset_agg = Asset.objects.aggregate(
-        total=Sum("quantity"),
-        repair=Count("id", filter=Q(status__in=["repair", "damaged"])),
-    )
-    fee_agg = FeeTransaction.objects.aggregate(
-        paid=Sum("amount", filter=Q(status="paid")),
-        pending=Sum("amount", filter=Q(status="pending")),
-        overdue=Sum("amount", filter=Q(status="overdue")),
-    )
 
     context = {
         "user_role": role,
-        "student_count": Student.objects.filter(status="active").count(),
-        "faculty_count": Faculty.objects.count(),
-        "course_count": Course.objects.filter(active=True).count(),
+        "student_count": sc or 0,
+        "faculty_count": fc or 0,
+        "course_count": cc or 0,
         "open_issues": open_issues,
-        "rooms_total": room_agg["total"] or 0,
-        "rooms_available": room_agg["available"] or 0,
-        "rooms_other": (room_agg["total"] or 0) - (room_agg["available"] or 0),
-        "assets_total": asset_agg["total"] or 0,
-        "assets_repair": asset_agg["repair"] or 0,
+        "rooms_total": rt or 0,
+        "rooms_available": ra or 0,
+        "rooms_other": (rt or 0) - (ra or 0),
+        "assets_total": at or 0,
+        "assets_repair": ar or 0,
         "requests": req_qs[:6],
         "events": AcademicEvent.objects.filter(event_date__gte=today).order_by("event_date")[:5],
         "transactions": FeeTransaction.objects.select_related("student").order_by("-id")[:5],
         "room_types": Room.objects.values("room_type").annotate(total=Count("id")).order_by("room_type"),
         "issue_statuses": issue_statuses,
-        "fee_paid": fee_agg["paid"] or 0,
-        "fee_pending": fee_agg["pending"] or 0,
-        "fee_overdue": fee_agg["overdue"] or 0,
+        "fee_paid": fp or 0,
+        "fee_pending": fpn or 0,
+        "fee_overdue": fo or 0,
     }
     return render(request, "campus/dashboard.html", context)
 
