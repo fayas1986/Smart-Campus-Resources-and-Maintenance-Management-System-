@@ -1,0 +1,111 @@
+{% extends "base.html" %}
+{% block title %}Resources & Assets · Academia Connect{% endblock %}
+{% block content %}
+<div class="page-heading">
+  <div>
+    <div class="eyebrow">RESOURCE MANAGEMENT</div>
+    <h1>Resources &amp; Assets</h1>
+    <p>Add, update, delete campus resources and track live available quantity.</p>
+  </div>
+  <div class="heading-actions">
+    <a class="secondary-btn" href="{% url 'create_allocation' %}">⇄ Allocate Resource</a>
+    {% if user_role == "admin" %}
+      <a class="primary-btn" href="{% url 'create_resource' %}">＋ Add Resource</a>
+    {% endif %}
+  </div>
+</div>
+
+<section class="kpi-grid">
+  <div class="kpi">
+    <div class="kpi-top"><span>Total Quantity</span></div>
+    <strong>{{ total_qty }}</strong>
+    <small class="muted">All registered units</small>
+  </div>
+  <div class="kpi">
+    <div class="kpi-top"><span>Available Quantity</span></div>
+    <strong>{{ available_qty_total }}</strong>
+    <small class="positive">Ready for allocation</small>
+  </div>
+  <div class="kpi">
+    <div class="kpi-top"><span>Allocated Quantity</span></div>
+    <strong>{{ allocated_qty_total }}</strong>
+    <small class="muted">Currently assigned</small>
+  </div>
+  <div class="kpi">
+    <div class="kpi-top"><span>Damaged / Repair</span></div>
+    <strong>{{ damaged_qty_total }}</strong>
+    <small class="warning">Unavailable units</small>
+  </div>
+</section>
+
+<div class="panel">
+  <div class="panel-head">
+    <div>
+      <h2>Resource Inventory</h2>
+      <p>Available quantity is calculated automatically from total quantity minus active allocations.</p>
+    </div>
+    <div class="heading-actions">
+      <a class="{% if not status_filter %}primary-btn{% else %}secondary-btn{% endif %}" href="{% url 'resource_list' %}">All</a>
+      {% for val, label in statuses %}
+        <a class="{% if status_filter == val %}primary-btn{% else %}secondary-btn{% endif %}" href="{% url 'resource_list' %}?status={{ val }}">{{ label }}</a>
+      {% endfor %}
+    </div>
+  </div>
+
+  <div class="table-scroll">
+    <table>
+      <thead>
+        <tr>
+          <th>Asset Tag</th>
+          <th>Resource Name</th>
+          <th>Category</th>
+          <th>Room / Location</th>
+          <th>Total Qty</th>
+          <th>Allocated</th>
+          <th>Available Qty</th>
+          <th>Status</th>
+          <th>Actions</th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for item in rows %}
+          <tr>
+            <td><a class="text-link code" href="{% url 'resource_detail' item.asset.pk %}">{{ item.asset.asset_tag }}</a></td>
+            <td><b>{{ item.asset.name }}</b></td>
+            <td>{{ item.asset.category|default:"—" }}</td>
+            <td>{{ item.asset.room|default:"Central Store" }}</td>
+            <td><b>{{ item.asset.quantity }}</b></td>
+            <td>{{ item.allocated_qty }}</td>
+            <td>
+              {% if item.available_qty > 0 %}
+                <span class="pill low">{{ item.available_qty }} avail</span>
+              {% else %}
+                <span class="pill critical">0 avail</span>
+              {% endif %}
+            </td>
+            <td>
+              {% if item.asset.status == "available" %}
+                <span class="pill low">Available</span>
+              {% elif item.asset.status == "repair" or item.asset.status == "damaged" %}
+                <span class="pill critical">{{ item.asset.get_status_display }}</span>
+              {% else %}
+                <span class="pill open">{{ item.asset.get_status_display }}</span>
+              {% endif %}
+            </td>
+            <td>
+              <a class="text-link" href="{% url 'resource_detail' item.asset.pk %}">Details</a>
+              {% if user_role == "admin" %}
+                · <a class="text-link" href="{% url 'edit_resource' item.asset.pk %}">Edit</a>
+                · <a class="text-link" style="color: var(--dk-danger);" href="{% url 'delete_resource' item.asset.pk %}">Delete</a>
+              {% endif %}
+            </td>
+          </tr>
+        {% empty %}
+          <tr><td colspan="9" class="empty">No resources match this filter.</td></tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+  {% include "campus/_pagination.html" %}
+</div>
+{% endblock %}

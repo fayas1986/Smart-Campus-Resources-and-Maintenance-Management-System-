@@ -1,0 +1,117 @@
+{% extends "base.html" %}
+{% block title %}Laboratories · Academia Connect{% endblock %}
+{% block content %}
+<div class="page-heading">
+  <div>
+    <div class="eyebrow">LABORATORY MANAGEMENT</div>
+    <h1>Laboratories &amp; Equipment</h1>
+    <p>Manage lab details, computer counts, equipment availability, and damaged equipment.</p>
+  </div>
+  <div class="heading-actions">
+    <a class="secondary-btn" href="{% url 'records' 'damaged' %}">Damaged Equipment ({{ damaged_equip }})</a>
+    {% if user_role == "admin" %}
+      <a class="primary-btn" href="{% url 'lab_create' %}">＋ Add Laboratory</a>
+    {% endif %}
+  </div>
+</div>
+
+<section class="kpi-grid">
+  <div class="kpi">
+    <div class="kpi-top"><span>Total Laboratories</span></div>
+    <strong>{{ total_labs }}</strong>
+    <small class="positive">{{ available_labs }} available now</small>
+  </div>
+  <div class="kpi">
+    <div class="kpi-top"><span>Total Computers</span></div>
+    <strong>{{ total_computers }}</strong>
+    <small class="muted">Workstations across labs</small>
+  </div>
+  <div class="kpi">
+    <div class="kpi-top"><span>Available Equipment</span></div>
+    <strong>{{ available_equip }}</strong>
+    <small class="positive">Ready for lab use</small>
+  </div>
+  <div class="kpi">
+    <div class="kpi-top"><span>Damaged / Under Repair</span></div>
+    <strong>{{ damaged_equip }}</strong>
+    <small class="warning">Requires maintenance</small>
+  </div>
+</section>
+
+<div class="panel">
+  <div class="panel-head">
+    <div>
+      <h2>Laboratory Directory</h2>
+      <p>Filter by lab availability or open a lab to inspect computers and equipment.</p>
+    </div>
+    <div class="heading-actions">
+      <a class="{% if not status_filter %}primary-btn{% else %}secondary-btn{% endif %}" href="{% url 'lab_list' %}">All</a>
+      {% for val, label in statuses %}
+        <a class="{% if status_filter == val %}primary-btn{% else %}secondary-btn{% endif %}" href="{% url 'lab_list' %}?status={{ val }}">{{ label }}</a>
+      {% endfor %}
+    </div>
+  </div>
+
+  <div class="table-scroll">
+    <table>
+      <thead>
+        <tr>
+          <th>Lab Number</th>
+          <th>Laboratory Name</th>
+          <th>Floor &amp; Capacity</th>
+          <th>Computers</th>
+          <th>Equipment Availability</th>
+          <th>Damaged Equipment</th>
+          <th>Status</th>
+          <th>Actions</th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for item in labs %}
+          <tr>
+            <td>
+              <a class="text-link code" href="{% url 'lab_detail' item.room.pk %}">{{ item.room.building.code }}-{{ item.room.room_number }}</a>
+              <small class="subcell">{{ item.room.building.name }}</small>
+            </td>
+            <td><b>{{ item.room.name|default:"Laboratory" }}</b><small class="subcell">{{ item.room.department|default:"General" }}</small></td>
+            <td>Floor {{ item.room.floor }} · <b>{{ item.room.capacity }}</b> seats</td>
+            <td><b>{{ item.room.computer_count }}</b> PCs</td>
+            <td>
+              <span class="pill low">{{ item.available_qty }} Avail</span>
+              {% if item.allocated_qty %}
+                <span class="pill open">{{ item.allocated_qty }} In Use</span>
+              {% endif %}
+            </td>
+            <td>
+              {% if item.damaged_qty %}
+                <span class="pill critical">{{ item.damaged_qty }} Damaged</span>
+              {% else %}
+                <span class="pill low">0 Damaged</span>
+              {% endif %}
+            </td>
+            <td>
+              {% if item.room.status == "available" %}
+                <span class="pill low">Available</span>
+              {% elif item.room.status == "maintenance" %}
+                <span class="pill critical">Maintenance</span>
+              {% else %}
+                <span class="pill medium">{{ item.room.get_status_display }}</span>
+              {% endif %}
+            </td>
+            <td>
+              <a class="text-link" href="{% url 'lab_detail' item.room.pk %}">Details</a>
+              {% if user_role == "admin" %}
+                · <a class="text-link" href="{% url 'lab_edit' item.room.pk %}">Edit</a>
+                · <a class="text-link" style="color: var(--dk-danger);" href="{% url 'lab_delete' item.room.pk %}">Delete</a>
+              {% endif %}
+            </td>
+          </tr>
+        {% empty %}
+          <tr><td colspan="8" class="empty">No laboratories match this filter.</td></tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+  {% include "campus/_pagination.html" %}
+</div>
+{% endblock %}

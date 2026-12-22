@@ -1,0 +1,23 @@
+{% extends "base.html" %}
+{% block title %}Confirm Delete · Academia Connect{% endblock %}
+{% block content %}
+<div class="page-heading">
+  <div>
+    <div class="eyebrow">CONFIRMATION</div>
+    <h1>Delete {{ item_type|default:"Record" }}</h1>
+  </div>
+</div>
+<div class="panel form-panel">
+  <p>Are you sure you want to delete <strong>{{ object }}</strong>?</p>
+  <p class="muted" style="font-size:12px;">This deletion will be permanently recorded in the Admin Audit &amp; Deleted Logs.</p>
+  <form method="post" class="form-actions">
+    {% csrf_token %}
+    {% if cancel_url_name %}
+      <a class="secondary-btn" href="{% url cancel_url_name %}">Cancel</a>
+    {% else %}
+      <a class="secondary-btn" href="{% url 'records' cancel_url %}">Cancel</a>
+    {% endif %}
+    <button type="submit" class="primary-btn" style="background:var(--dk-danger);">Delete {{ item_type|default:"Record" }}</button>
+  </form>
+</div>
+{% endblock %}

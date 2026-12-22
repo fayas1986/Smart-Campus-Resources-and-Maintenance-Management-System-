@@ -1,0 +1,92 @@
+{% extends "base.html" %}
+{% block title %}{{ asset.asset_tag }} · Resource Details{% endblock %}
+{% block content %}
+<div class="page-heading">
+  <div>
+    <div class="eyebrow">RESOURCE DETAILS</div>
+    <h1>{{ asset.asset_tag }} — {{ asset.name }}</h1>
+    <p>{{ asset.category|default:"Uncategorized" }} · Location: {{ asset.room|default:"Central Store" }}</p>
+  </div>
+  <div class="heading-actions">
+    <a class="secondary-btn" href="{% url 'resource_list' %}">← All Resources</a>
+    {% if user_role == "admin" %}
+      <a class="primary-btn" href="{% url 'edit_resource' asset.pk %}">Edit Resource</a>
+      <a class="primary-btn" style="background:var(--dk-danger);" href="{% url 'delete_resource' asset.pk %}">Delete</a>
+    {% endif %}
+  </div>
+</div>
+
+<div class="dashboard-grid">
+  <div class="left-column">
+    <div class="panel">
+      <div class="panel-head">
+        <div><h2>Inventory &amp; Quantity Tracking</h2></div>
+        <span class="pill {{ asset.status }}">{{ asset.get_status_display }}</span>
+      </div>
+      <div class="report-line"><span>Asset Tag</span><b class="code">{{ asset.asset_tag }}</b></div>
+      <div class="report-line"><span>Category</span><b>{{ asset.category|default:"—" }}</b></div>
+      <div class="report-line"><span>Serial Number</span><b>{{ asset.serial_number|default:"—" }}</b></div>
+      <div class="report-line"><span>Total Quantity</span><b>{{ asset.quantity }}</b></div>
+      <div class="report-line"><span>Active Allocated Quantity</span><b>{{ allocated_qty }}</b></div>
+      <div class="report-line"><span>Available Quantity</span><b>{{ available_qty }}</b></div>
+      <div class="report-line"><span>Unit Purchase Cost</span><b>₹{{ asset.purchase_cost|floatformat:2 }}</b></div>
+      {% if asset.notes %}
+        <div style="margin-top:14px;padding-top:14px;border-top:1px solid var(--dk-line);">
+          <strong style="font-size:12px;color:var(--dk-muted);display:block;margin-bottom:6px;">Notes</strong>
+          <p style="margin:0;">{{ asset.notes }}</p>
+        </div>
+      {% endif %}
+    </div>
+
+    <div class="panel">
+      <div class="panel-head">
+        <div><h2>Allocation History</h2></div>
+        <a class="text-link" href="{% url 'create_allocation' %}">＋ Allocate</a>
+      </div>
+      <div class="table-scroll">
+        <table>
+          <thead><tr><th>Allocated To</th><th>Room</th><th>Qty</th><th>Allocated On</th><th>Status / Action</th></tr></thead>
+          <tbody>
+            {% for al in allocations %}
+              <tr>
+                <td><b>{{ al.allocated_to }}</b></td>
+                <td>{{ al.room|default:"—" }}</td>
+                <td>{{ al.quantity }}</td>
+                <td>{{ al.allocated_at|date:"d M Y" }}</td>
+                <td>
+                  {% if not al.returned_at %}
+                    <form method="post" action="{% url 'return_allocation' al.pk %}" style="display:inline;">
+                      {% csrf_token %}
+                      <button type="submit" class="secondary-btn" style="padding:5px 10px;font-size:11px;">Mark Returned</button>
+                    </form>
+                  {% else %}
+                    <span class="pill low">Returned {{ al.returned_at|date:"d M Y" }}</span>
+                  {% endif %}
+                </td>
+              </tr>
+            {% empty %}
+              <tr><td colspan="5" class="empty">No allocations recorded for this resource.</td></tr>
+            {% endfor %}
+          </tbody>
+        </table>
+      </div>
+    </div>
+  </div>
+
+  <aside class="right-column">
+    <div class="quick-panel">
+      <h2>Resource Actions</h2>
+      <a class="quick-action" href="{% url 'create_allocation' %}">
+        <span class="quick-icon blue">⇄</span>
+        <span><b>Allocate Resource</b><small>Assign units to a room or person</small></span>
+        <strong>›</strong>
+      </a>
+      <a class="quick-action" href="{% url 'create_maintenance' %}">
+        <span class="quick-icon red">＋</span>
+        <span><b>Report Damaged Unit</b><small>Submit maintenance request</small></span>
+        <strong>›</strong>
+      </a>
+    </div>
+  </aside>
+</div>
+{% endblock %}

@@ -1,0 +1,51 @@
+{% extends "base.html" %}
+{% block title %}Reports & Analytics · Academia Connect{% endblock %}
+{% block content %}
+<div class="page-heading">
+  <div>
+    <div class="eyebrow">INSIGHTS</div>
+    <h1>Reports & Analytics</h1>
+    <p>Resource inventory, damaged equipment, and maintenance completion summary.</p>
+  </div>
+</div>
+
+<section class="kpi-grid" style="grid-template-columns: repeat(5, minmax(0, 1fr));">
+  <div class="kpi"><div class="kpi-top"><span>Total Resources</span></div><strong>{{ total_resources }}</strong><small class="muted">Total unit quantity</small></div>
+  <div class="kpi"><div class="kpi-top"><span>Available Resources</span></div><strong>{{ available_resources }}</strong><small class="positive">Ready for allocation</small></div>
+  <div class="kpi"><div class="kpi-top"><span>Damaged / Repair</span></div><strong>{{ damaged_resources }}</strong><small class="warning">Needs attention</small></div>
+  <div class="kpi"><div class="kpi-top"><span>Pending Complaints</span></div><strong>{{ pending_complaints }}</strong><small class="warning">Open / In progress</small></div>
+  <div class="kpi"><div class="kpi-top"><span>Completed Repairs</span></div><strong>{{ completed_maintenance }}</strong><small class="positive">Resolved / Closed</small></div>
+</section>
+
+<div class="report-grid">
+  <div class="panel">
+    <div class="panel-head"><h2>Room & Lab Status</h2></div>
+    {% for item in room_status %}
+      <div class="report-line"><span>{{ item.status|title }}</span><b>{{ item.total }}</b></div>
+    {% empty %}
+      <p class="muted">No room data.</p>
+    {% endfor %}
+  </div>
+  <div class="panel">
+    <div class="panel-head"><h2>Resource Status (by Quantity)</h2></div>
+    {% for item in asset_status %}
+      <div class="report-line"><span>{{ item.status|title }}</span><b>{{ item.total }}</b></div>
+    {% empty %}
+      <p class="muted">No asset data.</p>
+    {% endfor %}
+  </div>
+  <div class="panel">
+    <div class="panel-head"><h2>Maintenance Complaint Status</h2></div>
+    {% for item in issue_status %}
+      <div class="report-line"><span>{{ item.status|title }}</span><b>{{ item.total }}</b></div>
+    {% empty %}
+      <p class="muted">No maintenance data.</p>
+    {% endfor %}
+  </div>
+  <div class="panel">
+    <div class="panel-head"><h2>Maintenance Parts Cost</h2></div>
+    <div class="report-total">₹{{ maintenance_cost|floatformat:2 }}</div>
+    <p class="muted">Recorded repair parts costs to date.</p>
+  </div>
+</div>
+{% endblock %}

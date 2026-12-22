@@ -1,0 +1,135 @@
+{% extends "base.html" %}
+{% block title %}{{ lab.building.code }}-{{ lab.room_number }} · Laboratory Details{% endblock %}
+{% block content %}
+<div class="page-heading">
+  <div>
+    <div class="eyebrow">LABORATORY DETAILS</div>
+    <h1>{{ lab.building.code }}-{{ lab.room_number }} — {{ lab.name|default:"Laboratory" }}</h1>
+    <p>{{ lab.building.name }} · Floor {{ lab.floor }} · {{ lab.department|default:"General Campus" }}</p>
+  </div>
+  <div class="heading-actions">
+    <a class="secondary-btn" href="{% url 'lab_list' %}">← All Laboratories</a>
+    {% if user_role == "admin" %}
+      <a class="primary-btn" href="{% url 'lab_edit' lab.pk %}">Edit Lab</a>
+      <a class="primary-btn" style="background:var(--dk-danger);" href="{% url 'lab_delete' lab.pk %}">Delete</a>
+    {% endif %}
+  </div>
+</div>
+
+<div class="dashboard-grid">
+  <div class="left-column">
+    <div class="panel">
+      <div class="panel-head">
+        <div><h2>Lab &amp; Computer Specifications</h2></div>
+        {% if lab.status == "available" %}
+          <span class="pill low">Available</span>
+        {% elif lab.status == "maintenance" %}
+          <span class="pill critical">Maintenance</span>
+        {% else %}
+          <span class="pill medium">{{ lab.get_status_display }}</span>
+        {% endif %}
+      </div>
+      <div class="report-line"><span>Lab Room Number</span><b>{{ lab.building.code }} / {{ lab.room_number }}</b></div>
+      <div class="report-line"><span>Seating Capacity</span><b>{{ lab.capacity }} students</b></div>
+      <div class="report-line"><span>Computers / Workstations</span><b>{{ lab.computer_count }} units</b></div>
+      <div class="report-line"><span>Projector</span><b>{% if lab.has_projector %}Installed{% else %}Not Installed{% endif %}</b></div>
+      <div class="report-line"><span>Fans &amp; Lights</span><b>{{ lab.fan_count }} fans · {{ lab.light_count }} lights</b></div>
+      <div class="report-line"><span>Air Conditioning / Wi-Fi</span><b>{% if lab.has_ac %}AC{% else %}No AC{% endif %} · {% if lab.has_wifi %}Wi-Fi{% else %}No Wi-Fi{% endif %}</b></div>
+    </div>
+
+    <div class="panel">
+      <div class="panel-head">
+        <div><h2>Equipment Availability ({{ assets|length }} item(s))</h2></div>
+        {% if user_role == "admin" %}
+          <a class="text-link" href="{% url 'create_resource' %}">＋ Add Equipment</a>
+        {% endif %}
+      </div>
+      <div class="table-scroll">
+        <table>
+          <thead><tr><th>Asset Tag</th><th>Equipment Name</th><th>Category</th><th>Qty</th><th>Status</th>{% if user_role == "admin" %}<th>Actions</th>{% endif %}</tr></thead>
+          <tbody>
+            {% for a in assets %}
+              <tr>
+                <td class="code">{{ a.asset_tag }}</td>
+                <td><b>{{ a.name }}</b></td>
+                <td>{{ a.category|default:"—" }}</td>
+                <td>{{ a.quantity }}</td>
+                <td>
+                  {% if a.status == "available" %}
+                    <span class="pill low">Available</span>
+                  {% elif a.status == "repair" or a.status == "damaged" %}
+                    <span class="pill critical">{{ a.get_status_display }}</span>
+                  {% else %}
+                    <span class="pill open">{{ a.get_status_display }}</span>
+                  {% endif %}
+                </td>
+                {% if user_role == "admin" %}
+                  <td>
+                    <a class="text-link" href="{% url 'edit_resource' a.pk %}">Edit</a> ·
+                    <a class="text-link" style="color:var(--dk-danger);" href="{% url 'delete_resource' a.pk %}">Delete</a>
+                  </td>
+                {% endif %}
+              </tr>
+            {% empty %}
+              <tr><td colspan="6" class="empty">No equipment assigned to this laboratory yet.</td></tr>
+            {% endfor %}
+          </tbody>
+        </table>
+      </div>
+    </div>
+
+    <div class="panel">
+      <div class="panel-head">
+        <div><h2>Damaged &amp; Under-Repair Equipment</h2></div>
+        <a class="text-link" href="{% url 'create_maintenance' %}">＋ Report damaged item</a>
+      </div>
+      <div class="table-scroll">
+        <table>
+          <thead><tr><th>Asset Tag</th><th>Equipment</th><th>Quantity</th><th>Status</th><th>Notes</th></tr></thead>
+          <tbody>
+            {% for d in damaged_assets %}
+              <tr>
+                <td class="code">{{ d.asset_tag }}</td>
+                <td><b>{{ d.name }}</b></td>
+                <td>{{ d.quantity }}</td>
+                <td><span class="pill critical">{{ d.get_status_display }}</span></td>
+                <td>{{ d.notes|default:"—" }}</td>
+              </tr>
+            {% empty %}
+              <tr><td colspan="5" class="empty">No damaged equipment in this laboratory.</td></tr>
+            {% endfor %}
+          </tbody>
+        </table>
+      </div>
+    </div>
+  </div>
+
+  <aside class="right-column">
+    {% if user_role == "admin" %}
+      <div class="panel">
+        <div class="panel-head"><div><h2>Update Lab Availability</h2></div></div>
+        <form method="post">
+          {% csrf_token %}
+          <div class="form-field">
+            <label>Lab Availability</label>
+            <select name="status" class="form-control">
+              {% for val, label in statuses %}
+                <option value="{{ val }}" {% if lab.status == val %}selected{% endif %}>{{ label }}</option>
+              {% endfor %}
+            </select>
+          </div>
+          <button type="submit" class="primary-btn full">Save Availability</button>
+        </form>
+      </div>
+    {% endif %}
+    <div class="quick-panel">
+      <h2>Lab Actions</h2>
+      <a class="quick-action" href="{% url 'create_maintenance' %}">
+        <span class="quick-icon red">＋</span>
+        <span><b>Report Damaged Equipment</b><small>Submit lab maintenance ticket</small></span>
+        <strong>›</strong>
+      </a>
+    </div>
+  </aside>
+</div>
+{% endblock %}

@@ -1,0 +1,98 @@
+{% extends "base.html" %}
+{% block title %}Maintenance Requests · Academia Connect{% endblock %}
+{% block content %}
+<div class="page-heading">
+  <div>
+    <div class="eyebrow">MAINTENANCE REQUESTS</div>
+    <h1>Complaints &amp; Status Tracking</h1>
+    <p>Submit maintenance complaints, select issue types, and track repair progress.</p>
+  </div>
+  <div class="heading-actions">
+    <a class="primary-btn" href="{% url 'create_maintenance' %}">＋ Submit Complaint</a>
+  </div>
+</div>
+
+<section class="kpi-grid">
+  <div class="kpi">
+    <div class="kpi-top"><span>Total Complaints</span></div>
+    <strong>{{ total_count }}</strong>
+    <small class="muted">All submitted tickets</small>
+  </div>
+  <div class="kpi">
+    <div class="kpi-top"><span>Pending / Active</span></div>
+    <strong>{{ pending_count }}</strong>
+    <small class="warning">Open, assigned, or in progress</small>
+  </div>
+  <div class="kpi">
+    <div class="kpi-top"><span>High / Critical</span></div>
+    <strong>{{ urgent_count }}</strong>
+    <small class="warning">Priority attention needed</small>
+  </div>
+  <div class="kpi">
+    <div class="kpi-top"><span>Completed</span></div>
+    <strong>{{ completed_count }}</strong>
+    <small class="positive">Resolved or closed</small>
+  </div>
+</section>
+
+<div class="panel">
+  <div class="panel-head">
+    <div>
+      <h2>Maintenance Queue</h2>
+      <p>Click a ticket to track status, assign technicians, or log repair work.</p>
+    </div>
+    <div class="heading-actions">
+      <a class="{% if not status_filter %}primary-btn{% else %}secondary-btn{% endif %}" href="{% url 'maintenance_list' %}">All</a>
+      {% for val, label in statuses %}
+        <a class="{% if status_filter == val %}primary-btn{% else %}secondary-btn{% endif %}" href="{% url 'maintenance_list' %}?status={{ val }}">{{ label }}</a>
+      {% endfor %}
+    </div>
+  </div>
+
+  <div class="table-scroll">
+    <table>
+      <thead>
+        <tr>
+          <th>Ticket</th>
+          <th>Complaint &amp; Description</th>
+          <th>Issue Type</th>
+          <th>Room / Asset</th>
+          <th>Priority</th>
+          <th>Status</th>
+          <th>Assigned To</th>
+          <th>Actions</th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for t in tickets %}
+          <tr>
+            <td><a class="text-link code" href="{% url 'maintenance_detail' t.pk %}">{{ t.ticket_number }}</a></td>
+            <td>
+              <b>{{ t.title }}</b>
+              <small class="subcell">{{ t.description|truncatechars:55 }}</small>
+            </td>
+            <td>{{ t.get_category_display }}</td>
+            <td>
+              {{ t.room|default:"—" }}
+              {% if t.asset %}<small class="subcell">{{ t.asset.name }}</small>{% endif %}
+            </td>
+            <td><span class="pill {{ t.priority }}">{{ t.get_priority_display }}</span></td>
+            <td><span class="pill {{ t.status }}">{{ t.get_status_display }}</span></td>
+            <td>{{ t.assigned_to|default:"Unassigned" }}</td>
+            <td>
+              <a class="text-link" href="{% url 'maintenance_detail' t.pk %}">Track</a>
+              {% if user_role == "admin" or t.reported_by == request.user and t.status == "open" %}
+                · <a class="text-link" href="{% url 'edit_maintenance' t.pk %}">Edit</a>
+                · <a class="text-link" style="color: var(--dk-danger);" href="{% url 'delete_maintenance' t.pk %}">Delete</a>
+              {% endif %}
+            </td>
+          </tr>
+        {% empty %}
+          <tr><td colspan="8" class="empty">No maintenance complaints found.</td></tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+  {% include "campus/_pagination.html" %}
+</div>
+{% endblock %}

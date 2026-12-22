@@ -1,0 +1,113 @@
+{% extends "base.html" %}
+{% block title %}Classrooms · Academia Connect{% endblock %}
+{% block content %}
+<div class="page-heading">
+  <div>
+    <div class="eyebrow">CLASSROOM MANAGEMENT</div>
+    <h1>Classrooms & Availability</h1>
+    <p>Monitor room numbers, classroom availability, and projector, fan, and light status.</p>
+  </div>
+  <div class="heading-actions">
+    {% if user_role == "admin" %}
+      <a class="primary-btn" href="{% url 'classroom_create' %}">＋ Add Classroom</a>
+    {% endif %}
+  </div>
+</div>
+
+<section class="kpi-grid">
+  <div class="kpi">
+    <div class="kpi-top"><span>Total Classrooms</span></div>
+    <strong>{{ total_classrooms }}</strong>
+    <small class="muted">{{ projector_count }} with projector</small>
+  </div>
+  <div class="kpi">
+    <div class="kpi-top"><span>Available Now</span></div>
+    <strong>{{ available_count }}</strong>
+    <small class="positive">Ready for classes</small>
+  </div>
+  <div class="kpi">
+    <div class="kpi-top"><span>Occupied / Reserved</span></div>
+    <strong>{{ occupied_count }}</strong>
+    <small class="muted">In use or scheduled</small>
+  </div>
+  <div class="kpi">
+    <div class="kpi-top"><span>Fans & Lights</span></div>
+    <strong>{{ total_fans }} / {{ total_lights }}</strong>
+    <small class="muted">{{ maintenance_count }} room(s) in maintenance</small>
+  </div>
+</section>
+
+<div class="panel">
+  <div class="panel-head">
+    <div>
+      <h2>Classroom Directory</h2>
+      <p>Filter by availability or open a room for full fixture and maintenance details.</p>
+    </div>
+    <div class="heading-actions">
+      <a class="{% if not status_filter %}primary-btn{% else %}secondary-btn{% endif %}" href="{% url 'classroom_list' %}">All</a>
+      {% for val, label in statuses %}
+        <a class="{% if status_filter == val %}primary-btn{% else %}secondary-btn{% endif %}" href="{% url 'classroom_list' %}?status={{ val }}">{{ label }}</a>
+      {% endfor %}
+    </div>
+  </div>
+
+  <div class="table-scroll">
+    <table>
+      <thead>
+        <tr>
+          <th>Room Number</th>
+          <th>Classroom Name</th>
+          <th>Floor & Capacity</th>
+          <th>Availability</th>
+          <th>Projector</th>
+          <th>Fans</th>
+          <th>Lights</th>
+          <th>AC / Wi-Fi</th>
+          <th>Actions</th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for room in classrooms %}
+          <tr>
+            <td>
+              <a class="text-link code" href="{% url 'classroom_detail' room.pk %}">{{ room.building.code }}-{{ room.room_number }}</a>
+              <small class="subcell">{{ room.building.name }}</small>
+            </td>
+            <td><b>{{ room.name|default:"Classroom" }}</b><small class="subcell">{{ room.department|default:"General" }}</small></td>
+            <td>Floor {{ room.floor }} · <b>{{ room.capacity }}</b> seats</td>
+            <td>
+              {% if room.status == "available" %}
+                <span class="pill low">Available</span>
+              {% elif room.status == "maintenance" %}
+                <span class="pill critical">Maintenance</span>
+              {% else %}
+                <span class="pill medium">{{ room.get_status_display }}</span>
+              {% endif %}
+            </td>
+            <td>
+              {% if room.has_projector %}
+                <span class="pill low">Installed</span>
+              {% else %}
+                <span class="pill">None</span>
+              {% endif %}
+            </td>
+            <td><b>{{ room.fan_count }}</b> fans</td>
+            <td><b>{{ room.light_count }}</b> lights</td>
+            <td>{% if room.has_ac %}AC{% else %}—{% endif %} · {% if room.has_wifi %}Wi-Fi{% else %}—{% endif %}</td>
+            <td>
+              <a class="text-link" href="{% url 'classroom_detail' room.pk %}">Details</a>
+              {% if user_role == "admin" %}
+                · <a class="text-link" href="{% url 'classroom_edit' room.pk %}">Edit</a>
+                · <a class="text-link" style="color: var(--dk-danger);" href="{% url 'classroom_delete' room.pk %}">Delete</a>
+              {% endif %}
+            </td>
+          </tr>
+        {% empty %}
+          <tr><td colspan="9" class="empty">No classrooms match this filter.</td></tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+  {% include "campus/_pagination.html" %}
+</div>
+{% endblock %}

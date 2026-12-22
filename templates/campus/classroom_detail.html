@@ -1,0 +1,115 @@
+{% extends "base.html" %}
+{% block title %}{{ room.building.code }}-{{ room.room_number }} · Classroom Details{% endblock %}
+{% block content %}
+<div class="page-heading">
+  <div>
+    <div class="eyebrow">CLASSROOM DETAILS</div>
+    <h1>{{ room.building.code }}-{{ room.room_number }} — {{ room.name|default:"Classroom" }}</h1>
+    <p>{{ room.building.name }} · Floor {{ room.floor }} · {{ room.department|default:"General Campus" }}</p>
+  </div>
+  <div class="heading-actions">
+    <a class="secondary-btn" href="{% url 'classroom_list' %}">← All Classrooms</a>
+    {% if user_role == "admin" %}
+      <a class="primary-btn" href="{% url 'classroom_edit' room.pk %}">Edit Classroom</a>
+      <a class="primary-btn" style="background:var(--dk-danger);" href="{% url 'classroom_delete' room.pk %}">Delete</a>
+    {% endif %}
+  </div>
+</div>
+
+<div class="dashboard-grid">
+  <div class="left-column">
+    <div class="panel">
+      <div class="panel-head">
+        <div><h2>Room & Fixture Specifications</h2></div>
+        {% if room.status == "available" %}
+          <span class="pill low">Available</span>
+        {% elif room.status == "maintenance" %}
+          <span class="pill critical">Maintenance</span>
+        {% else %}
+          <span class="pill medium">{{ room.get_status_display }}</span>
+        {% endif %}
+      </div>
+      <div class="report-line"><span>Room Number</span><b>{{ room.building.code }} / {{ room.room_number }}</b></div>
+      <div class="report-line"><span>Seating Capacity</span><b>{{ room.capacity }} students</b></div>
+      <div class="report-line"><span>Projector</span><b>{% if room.has_projector %}Installed & Available{% else %}Not Installed{% endif %}</b></div>
+      <div class="report-line"><span>Fans</span><b>{{ room.fan_count }} ceiling/wall fans</b></div>
+      <div class="report-line"><span>Lights</span><b>{{ room.light_count }} lighting fixtures</b></div>
+      <div class="report-line"><span>Air Conditioning</span><b>{% if room.has_ac %}Yes{% else %}No{% endif %}</b></div>
+      <div class="report-line"><span>Campus Wi-Fi</span><b>{% if room.has_wifi %}Enabled{% else %}Disabled{% endif %}</b></div>
+    </div>
+
+    <div class="panel">
+      <div class="panel-head"><div><h2>Equipment in This Classroom</h2></div></div>
+      <div class="table-scroll">
+        <table>
+          <thead><tr><th>Asset Tag</th><th>Name</th><th>Quantity</th><th>Status</th></tr></thead>
+          <tbody>
+            {% for a in assets %}
+              <tr>
+                <td class="code">{{ a.asset_tag }}</td>
+                <td><b>{{ a.name }}</b></td>
+                <td>{{ a.quantity }}</td>
+                <td><span class="pill {{ a.status }}">{{ a.get_status_display }}</span></td>
+              </tr>
+            {% empty %}
+              <tr><td colspan="4" class="empty">No tracked assets assigned to this classroom.</td></tr>
+            {% endfor %}
+          </tbody>
+        </table>
+      </div>
+    </div>
+
+    <div class="panel">
+      <div class="panel-head">
+        <div><h2>Classroom Maintenance History</h2></div>
+        <a class="text-link" href="{% url 'create_maintenance' %}">＋ Report issue</a>
+      </div>
+      <div class="table-scroll">
+        <table>
+          <thead><tr><th>Ticket</th><th>Issue</th><th>Priority</th><th>Status</th></tr></thead>
+          <tbody>
+            {% for r in requests %}
+              <tr>
+                <td><a class="text-link code" href="{% url 'maintenance_detail' r.pk %}">{{ r.ticket_number }}</a></td>
+                <td><b>{{ r.title }}</b></td>
+                <td><span class="pill {{ r.priority }}">{{ r.get_priority_display }}</span></td>
+                <td><span class="pill {{ r.status }}">{{ r.get_status_display }}</span></td>
+              </tr>
+            {% empty %}
+              <tr><td colspan="4" class="empty">No maintenance issues reported for this classroom.</td></tr>
+            {% endfor %}
+          </tbody>
+        </table>
+      </div>
+    </div>
+  </div>
+
+  <aside class="right-column">
+    {% if user_role == "admin" %}
+      <div class="panel">
+        <div class="panel-head"><div><h2>Update Availability</h2></div></div>
+        <form method="post">
+          {% csrf_token %}
+          <div class="form-field">
+            <label>Classroom Availability</label>
+            <select name="status" class="form-control">
+              {% for val, label in statuses %}
+                <option value="{{ val }}" {% if room.status == val %}selected{% endif %}>{{ label }}</option>
+              {% endfor %}
+            </select>
+          </div>
+          <button type="submit" class="primary-btn full">Save Availability</button>
+        </form>
+      </div>
+    {% endif %}
+    <div class="quick-panel">
+      <h2>Classroom Actions</h2>
+      <a class="quick-action" href="{% url 'create_maintenance' %}">
+        <span class="quick-icon red">＋</span>
+        <span><b>Report Classroom Issue</b><small>Fan, light, or projector fault</small></span>
+        <strong>›</strong>
+      </a>
+    </div>
+  </aside>
+</div>
+{% endblock %}

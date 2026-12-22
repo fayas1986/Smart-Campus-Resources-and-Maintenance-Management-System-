@@ -1,0 +1,88 @@
+{% extends "base.html" %}
+{% load campus_tags %}
+{% block title %}{{ title }} · Academia Connect{% endblock %}
+{% block content %}
+<div class="page-heading">
+  <div>
+    <div class="eyebrow">CAMPUS DIRECTORY</div>
+    <h1>{{ title }}</h1>
+    <p>Browse and manage campus records.</p>
+  </div>
+  <div class="heading-actions">
+    {% if section == "maintenance" or section == "my_tasks" %}
+      <a class="primary-btn" href="{% url 'create_maintenance' %}">＋ Submit complaint</a>
+    {% elif section == "assets" or section == "damaged" %}
+      {% if user_role == "admin" %}
+        <a class="primary-btn" href="{% url 'create_resource' %}">＋ Add resource</a>
+      {% endif %}
+    {% elif section == "allocations" %}
+      <a class="primary-btn" href="{% url 'create_allocation' %}">＋ Allocate resource</a>
+    {% elif user_role == "admin" %}
+      <a class="primary-btn" href="/admin/">Manage in admin ↗</a>
+    {% endif %}
+  </div>
+</div>
+
+<div class="panel">
+  <div class="table-scroll">
+    <table>
+      <thead>
+        <tr>
+          {% for field in fields %}
+            <th>{{ field|capfirst|cut:"_" }}</th>
+          {% endfor %}
+          {% if section == "assets" or section == "maintenance" or section == "my_tasks" or section == "allocations" %}
+            <th>Actions</th>
+          {% endif %}
+        </tr>
+      </thead>
+      <tbody>
+        {% for row in rows %}
+          <tr>
+            {% for field in fields %}
+              <td>
+                {% if field == "status" or field == "priority" %}
+                  <span class="pill {{ row|attr:field }}">{{ row|attr:field|title }}</span>
+                {% elif field == "ticket_number" %}
+                  <a class="text-link code" href="{% url 'maintenance_detail' row.pk %}">{{ row|attr:field }}</a>
+                {% else %}
+                  {{ row|attr:field|default:"—" }}
+                {% endif %}
+              </td>
+            {% endfor %}
+
+            {% if section == "assets" %}
+              <td>
+                {% if user_role == "admin" %}
+                  <a class="text-link" href="{% url 'edit_resource' row.pk %}">Edit</a> ·
+                  <a class="text-link" style="color: var(--dk-danger);" href="{% url 'delete_resource' row.pk %}">Delete</a>
+                {% else %}
+                  —
+                {% endif %}
+              </td>
+            {% elif section == "maintenance" or section == "my_tasks" %}
+              <td>
+                <a class="text-link" href="{% url 'maintenance_detail' row.pk %}">View / Update ›</a>
+              </td>
+            {% elif section == "allocations" %}
+              <td>
+                {% if not row.returned_at %}
+                  <form method="post" action="{% url 'return_allocation' row.pk %}" style="display:inline;">
+                    {% csrf_token %}
+                    <button type="submit" class="secondary-btn" style="padding:5px 10px;font-size:11px;">Mark Returned</button>
+                  </form>
+                {% else %}
+                  <span class="pill low">Returned</span>
+                {% endif %}
+              </td>
+            {% endif %}
+          </tr>
+        {% empty %}
+          <tr><td colspan="10" class="empty">No records found.</td></tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+  {% include "campus/_pagination.html" %}
+</div>
+{% endblock %}

@@ -1,0 +1,163 @@
+{% extends "base.html" %}
+{% block title %}Search{% if q %} · {{ q }}{% endif %} · Academia Connect{% endblock %}
+{% block content %}
+<div class="page-heading">
+  <div>
+    <div class="eyebrow">GLOBAL SEARCH</div>
+    <h1>{% if q %}Results for "{{ q }}"{% else %}Search Campus{% endif %}</h1>
+    <p>{% if q %}Found {{ total_hits }} matching record(s) across campus modules.{% else %}Enter a keyword in the top search bar (e.g. room number, asset tag, student name, or ticket ID).{% endif %}</p>
+  </div>
+  {% if q %}
+    <div class="heading-actions">
+      <a class="{% if sort_by == 'relevance' %}primary-btn{% else %}secondary-btn{% endif %}" href="{% url 'campus_search' %}?q={{ q|urlencode }}&type={{ mod_filter }}&sort=relevance">Default</a>
+      <a class="{% if sort_by == 'name' %}primary-btn{% else %}secondary-btn{% endif %}" href="{% url 'campus_search' %}?q={{ q|urlencode }}&type={{ mod_filter }}&sort=name">Sort A–Z</a>
+      <a class="{% if sort_by == 'status' %}primary-btn{% else %}secondary-btn{% endif %}" href="{% url 'campus_search' %}?q={{ q|urlencode }}&type={{ mod_filter }}&sort=status">Sort by Status</a>
+    </div>
+  {% endif %}
+</div>
+
+{% if q %}
+  <div class="panel" style="margin-bottom:18px;padding:14px 18px;">
+    <div class="heading-actions" style="flex-wrap:wrap;">
+      <a class="{% if mod_filter == 'all' %}primary-btn{% else %}secondary-btn{% endif %}" href="{% url 'campus_search' %}?q={{ q|urlencode }}&type=all&sort={{ sort_by }}">All ({{ total_hits }})</a>
+      <a class="{% if mod_filter == 'classrooms' %}primary-btn{% else %}secondary-btn{% endif %}" href="{% url 'campus_search' %}?q={{ q|urlencode }}&type=classrooms&sort={{ sort_by }}">Classrooms ({{ counts.classrooms }})</a>
+      <a class="{% if mod_filter == 'labs' %}primary-btn{% else %}secondary-btn{% endif %}" href="{% url 'campus_search' %}?q={{ q|urlencode }}&type=labs&sort={{ sort_by }}">Labs ({{ counts.labs }})</a>
+      <a class="{% if mod_filter == 'assets' %}primary-btn{% else %}secondary-btn{% endif %}" href="{% url 'campus_search' %}?q={{ q|urlencode }}&type=assets&sort={{ sort_by }}">Resources ({{ counts.assets }})</a>
+      <a class="{% if mod_filter == 'tickets' %}primary-btn{% else %}secondary-btn{% endif %}" href="{% url 'campus_search' %}?q={{ q|urlencode }}&type=tickets&sort={{ sort_by }}">Complaints ({{ counts.tickets }})</a>
+      <a class="{% if mod_filter == 'students' %}primary-btn{% else %}secondary-btn{% endif %}" href="{% url 'campus_search' %}?q={{ q|urlencode }}&type=students&sort={{ sort_by }}">Students ({{ counts.students }})</a>
+      <a class="{% if mod_filter == 'faculty' %}primary-btn{% else %}secondary-btn{% endif %}" href="{% url 'campus_search' %}?q={{ q|urlencode }}&type=faculty&sort={{ sort_by }}">Faculty ({{ counts.faculty }})</a>
+    </div>
+  </div>
+  {% if classrooms %}
+    <div class="panel" style="margin-bottom:18px;">
+      <div class="panel-head"><div><h2>Classrooms ({{ classrooms|length }})</h2></div></div>
+      <div class="table-scroll">
+        <table>
+          <thead><tr><th>Room</th><th>Name</th><th>Capacity</th><th>Availability</th></tr></thead>
+          <tbody>
+            {% for r in classrooms %}
+              <tr>
+                <td><a class="text-link code" href="{% url 'classroom_detail' r.pk %}">{{ r.building.code }}-{{ r.room_number }}</a></td>
+                <td><b>{{ r.name|default:"Classroom" }}</b></td>
+                <td>{{ r.capacity }}</td>
+                <td><span class="pill {{ r.status }}">{{ r.get_status_display }}</span></td>
+              </tr>
+            {% endfor %}
+          </tbody>
+        </table>
+      </div>
+    </div>
+  {% endif %}
+
+  {% if labs %}
+    <div class="panel" style="margin-bottom:18px;">
+      <div class="panel-head"><div><h2>Laboratories ({{ labs|length }})</h2></div></div>
+      <div class="table-scroll">
+        <table>
+          <thead><tr><th>Lab</th><th>Name</th><th>Computers</th><th>Availability</th></tr></thead>
+          <tbody>
+            {% for l in labs %}
+              <tr>
+                <td><a class="text-link code" href="{% url 'lab_detail' l.pk %}">{{ l.building.code }}-{{ l.room_number }}</a></td>
+                <td><b>{{ l.name|default:"Laboratory" }}</b></td>
+                <td>{{ l.computer_count }}</td>
+                <td><span class="pill {{ l.status }}">{{ l.get_status_display }}</span></td>
+              </tr>
+            {% endfor %}
+          </tbody>
+        </table>
+      </div>
+    </div>
+  {% endif %}
+
+  {% if assets %}
+    <div class="panel" style="margin-bottom:18px;">
+      <div class="panel-head"><div><h2>Resources &amp; Assets ({{ assets|length }})</h2></div></div>
+      <div class="table-scroll">
+        <table>
+          <thead><tr><th>Asset Tag</th><th>Name</th><th>Location</th><th>Qty</th><th>Status</th></tr></thead>
+          <tbody>
+            {% for a in assets %}
+              <tr>
+                <td><a class="text-link code" href="{% url 'resource_detail' a.pk %}">{{ a.asset_tag }}</a></td>
+                <td><b>{{ a.name }}</b></td>
+                <td>{{ a.room|default:"Central Store" }}</td>
+                <td>{{ a.quantity }}</td>
+                <td><span class="pill {{ a.status }}">{{ a.get_status_display }}</span></td>
+              </tr>
+            {% endfor %}
+          </tbody>
+        </table>
+      </div>
+    </div>
+  {% endif %}
+
+  {% if tickets %}
+    <div class="panel" style="margin-bottom:18px;">
+      <div class="panel-head"><div><h2>Maintenance Complaints ({{ tickets|length }})</h2></div></div>
+      <div class="table-scroll">
+        <table>
+          <thead><tr><th>Ticket</th><th>Title</th><th>Issue Type</th><th>Priority</th><th>Status</th></tr></thead>
+          <tbody>
+            {% for t in tickets %}
+              <tr>
+                <td><a class="text-link code" href="{% url 'maintenance_detail' t.pk %}">{{ t.ticket_number }}</a></td>
+                <td><b>{{ t.title }}</b></td>
+                <td>{{ t.get_category_display }}</td>
+                <td><span class="pill {{ t.priority }}">{{ t.get_priority_display }}</span></td>
+                <td><span class="pill {{ t.status }}">{{ t.get_status_display }}</span></td>
+              </tr>
+            {% endfor %}
+          </tbody>
+        </table>
+      </div>
+    </div>
+  {% endif %}
+
+  {% if students %}
+    <div class="panel" style="margin-bottom:18px;">
+      <div class="panel-head"><div><h2>Students ({{ students|length }})</h2></div></div>
+      <div class="table-scroll">
+        <table>
+          <thead><tr><th>Student ID</th><th>Name</th><th>Department</th><th>Year</th></tr></thead>
+          <tbody>
+            {% for s in students %}
+              <tr>
+                <td><a class="text-link code" href="{% url 'student_detail' s.pk %}">{{ s.student_id }}</a></td>
+                <td><b>{{ s.full_name }}</b></td>
+                <td>{{ s.department|default:"—" }}</td>
+                <td>Year {{ s.year }}</td>
+              </tr>
+            {% endfor %}
+          </tbody>
+        </table>
+      </div>
+    </div>
+  {% endif %}
+
+  {% if faculty %}
+    <div class="panel" style="margin-bottom:18px;">
+      <div class="panel-head"><div><h2>Faculty ({{ faculty|length }})</h2></div></div>
+      <div class="table-scroll">
+        <table>
+          <thead><tr><th>Employee ID</th><th>Name</th><th>Department</th><th>Designation</th></tr></thead>
+          <tbody>
+            {% for f in faculty %}
+              <tr>
+                <td><a class="text-link code" href="{% url 'faculty_detail' f.pk %}">{{ f.employee_id }}</a></td>
+                <td><b>{{ f.full_name }}</b></td>
+                <td>{{ f.department|default:"—" }}</td>
+                <td>{{ f.designation|default:"—" }}</td>
+              </tr>
+            {% endfor %}
+          </tbody>
+        </table>
+      </div>
+    </div>
+  {% endif %}
+
+  {% if total_hits == 0 %}
+    <div class="panel"><p class="empty">No matching records found for "{{ q }}".</p></div>
+  {% endif %}
+{% endif %}
+{% endblock %}

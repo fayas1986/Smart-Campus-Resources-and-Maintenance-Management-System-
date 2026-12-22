@@ -1,0 +1,24 @@
+{% if page_obj %}
+<div class="pagination-bar">
+  <div class="pagination-info">
+    Showing {{ page_obj.start_index }}–{{ page_obj.end_index }} of {{ page_obj.paginator.count }} record(s)
+  </div>
+  {% if page_obj.paginator.num_pages > 1 %}
+    <div class="pagination-controls">
+      {% if page_obj.has_previous %}
+        <a class="secondary-btn page-btn" href="?{% if page_qs %}{{ page_qs }}&{% endif %}page={{ page_obj.previous_page_number }}">‹ Prev</a>
+      {% endif %}
+      {% for num in page_obj.paginator.page_range %}
+        {% if num == page_obj.number %}
+          <span class="primary-btn page-btn">{{ num }}</span>
+        {% elif num >= page_obj.number|add:"-2" and num <= page_obj.number|add:"2" %}
+          <a class="secondary-btn page-btn" href="?{% if page_qs %}{{ page_qs }}&{% endif %}page={{ num }}">{{ num }}</a>
+        {% endif %}
+      {% endfor %}
+      {% if page_obj.has_next %}
+        <a class="secondary-btn page-btn" href="?{% if page_qs %}{{ page_qs }}&{% endif %}page={{ page_obj.next_page_number }}">Next ›</a>
+      {% endif %}
+    </div>
+  {% endif %}
+</div>
+{% endif %}

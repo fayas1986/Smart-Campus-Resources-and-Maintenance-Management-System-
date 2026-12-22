@@ -1,0 +1,62 @@
+{% extends "base.html" %}
+{% block title %}Audit & Deleted Logs · Academia Connect{% endblock %}
+{% block content %}
+<div class="page-heading">
+  <div>
+    <div class="eyebrow">ADMIN TRACKING</div>
+    <h1>Audit &amp; Deleted Records</h1>
+    <p>Track all deleted classrooms, resources, and administrative changes.</p>
+  </div>
+</div>
+
+<div class="panel">
+  <div class="panel-head">
+    <div>
+      <h2>Activity &amp; Deletion Trail</h2>
+      <p>{{ deleted_count }} deleted record(s) · {{ total_count }} total audit log entries</p>
+    </div>
+    <div class="heading-actions">
+      <a class="{% if filter_type == 'deleted' %}primary-btn{% else %}secondary-btn{% endif %}" href="{% url 'audit_logs' %}?filter=deleted">Deleted Only ({{ deleted_count }})</a>
+      <a class="{% if filter_type == 'all' %}primary-btn{% else %}secondary-btn{% endif %}" href="{% url 'audit_logs' %}?filter=all">All Activity ({{ total_count }})</a>
+    </div>
+  </div>
+
+  <div class="table-scroll">
+    <table>
+      <thead>
+        <tr>
+          <th>Timestamp</th>
+          <th>Action</th>
+          <th>Module / Type</th>
+          <th>Record ID</th>
+          <th>Performed By</th>
+          <th>Deleted / Change Snapshot</th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for log in logs %}
+          <tr>
+            <td>{{ log.created_at|date:"d M Y, H:i" }}</td>
+            <td>
+              {% if "DELETE" in log.action %}
+                <span class="pill critical">{{ log.action }}</span>
+              {% elif "CREATE" in log.action %}
+                <span class="pill low">{{ log.action }}</span>
+              {% else %}
+                <span class="pill medium">{{ log.action }}</span>
+              {% endif %}
+            </td>
+            <td><b>{{ log.object_type }}</b></td>
+            <td class="code">{{ log.object_id|default:"—" }}</td>
+            <td>{{ log.actor|default:"System / Admin Console" }}</td>
+            <td style="max-width:420px;white-space:normal;word-break:break-word;font-size:12px;">{{ log.details|default:"—" }}</td>
+          </tr>
+        {% empty %}
+          <tr><td colspan="6" class="empty">No audit or deletion records found.</td></tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+  {% include "campus/_pagination.html" %}
+</div>
+{% endblock %}

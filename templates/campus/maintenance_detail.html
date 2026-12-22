@@ -1,0 +1,135 @@
+{% extends "base.html" %}
+{% block title %}{{ ticket.ticket_number }} · Maintenance Detail{% endblock %}
+{% block content %}
+<div class="page-heading">
+  <div>
+    <div class="eyebrow">MAINTENANCE TICKET</div>
+    <h1>{{ ticket.ticket_number }} — {{ ticket.title }}</h1>
+    <p>Submitted by {{ ticket.reported_by|default:"System" }} on {{ ticket.created_at|date:"d M Y, H:i" }}</p>
+  </div>
+  <div class="heading-actions">
+    <a class="secondary-btn" href="{% url 'maintenance_list' %}">← Back to list</a>
+    {% if user_role == "admin" or ticket.reported_by == request.user and ticket.status == "open" %}
+      <a class="primary-btn" href="{% url 'edit_maintenance' ticket.pk %}">Edit</a>
+      <a class="primary-btn" style="background:var(--dk-danger);" href="{% url 'delete_maintenance' ticket.pk %}">Delete</a>
+    {% endif %}
+  </div>
+</div>
+
+<div class="dashboard-grid">
+  <div class="left-column">
+    <div class="panel">
+      <div class="panel-head">
+        <div><h2>Complaint Details</h2></div>
+        <span class="pill {{ ticket.status }}">{{ ticket.get_status_display }}</span>
+      </div>
+      <div class="report-line"><span>Issue Category</span><b>{{ ticket.get_category_display }}</b></div>
+      <div class="report-line"><span>Priority</span><b><span class="pill {{ ticket.priority }}">{{ ticket.get_priority_display }}</span></b></div>
+      <div class="report-line"><span>Room / Lab</span><b>{{ ticket.room|default:"—" }}</b></div>
+      <div class="report-line"><span>Affected Equipment</span><b>{{ ticket.asset|default:"—" }}</b></div>
+      <div class="report-line"><span>Assigned Technician</span><b>{{ ticket.assigned_to|default:"Unassigned" }}</b></div>
+      <div style="margin-top:16px;">
+        <strong style="font-size:12px;color:var(--dk-muted);display:block;margin-bottom:6px;">Description</strong>
+        <p style="margin:0;color:var(--dk-ink);">{{ ticket.description }}</p>
+      </div>
+      {% if ticket.resolution_notes %}
+        <div style="margin-top:14px;padding-top:14px;border-top:1px solid var(--dk-line);">
+          <strong style="font-size:12px;color:var(--dk-muted);display:block;margin-bottom:6px;">Resolution Notes</strong>
+          <p style="margin:0;color:var(--dk-ink);">{{ ticket.resolution_notes }}</p>
+        </div>
+      {% endif %}
+    </div>
+
+    <div class="panel">
+      <div class="panel-head"><div><h2>Repair History</h2><p>Work logs recorded by maintenance staff</p></div></div>
+      <div class="table-scroll">
+        <table>
+          <thead><tr><th>Date</th><th>Technician</th><th>Work Performed</th><th>Parts Cost</th><th>Hours</th></tr></thead>
+          <tbody>
+            {% for rec in records %}
+              <tr>
+                <td>{{ rec.recorded_at|date:"d M Y" }}</td>
+                <td>{{ rec.technician|default:"—" }}</td>
+                <td>{{ rec.work_performed }}</td>
+                <td>₹{{ rec.parts_cost|floatformat:2 }}</td>
+                <td>{{ rec.time_spent_hours }}</td>
+              </tr>
+            {% empty %}
+              <tr><td colspan="5" class="empty">No repair records logged yet.</td></tr>
+            {% endfor %}
+          </tbody>
+        </table>
+      </div>
+    </div>
+  </div>
+
+  <aside class="right-column">
+    {% if user_role == "admin" or user_role == "technician" or user_role == "faculty" %}
+      {% if ticket.status != "resolved" and ticket.status != "closed" %}
+        <div class="panel">
+          <div class="panel-head"><div><h2>Quick Completion</h2></div></div>
+          <form method="post">
+            {% csrf_token %}
+            <input type="hidden" name="action" value="mark_completed">
+            <button type="submit" class="primary-btn full" style="background:var(--dk-success);">✓ Mark Work as Completed</button>
+          </form>
+        </div>
+      {% endif %}
+      <div class="panel">
+        <div class="panel-head"><div><h2>Assign &amp; Update Status</h2></div></div>
+        <form method="post">
+          {% csrf_token %}
+          <input type="hidden" name="action" value="update_ticket">
+          {% if user_role == "admin" %}
+            <div class="form-field">
+              <label>Assign Technician</label>
+              <select name="assigned_to" class="form-control">
+                <option value="">— Unassigned —</option>
+                {% for tech in technicians %}
+                  <option value="{{ tech.pk }}" {% if ticket.assigned_to_id == tech.pk %}selected{% endif %}>{{ tech.get_full_name|default:tech.username }}</option>
+                {% endfor %}
+              </select>
+            </div>
+          {% endif %}
+          <div class="form-field">
+            <label>Work Status</label>
+            <select name="status" class="form-control">
+              {% for val, label in statuses %}
+                <option value="{{ val }}" {% if ticket.status == val %}selected{% endif %}>{{ label }}</option>
+              {% endfor %}
+            </select>
+          </div>
+          <div class="form-field">
+            <label>Resolution Notes</label>
+            <textarea name="resolution_notes" rows="3" class="form-control">{{ ticket.resolution_notes }}</textarea>
+          </div>
+          <button type="submit" class="primary-btn full">Save Status</button>
+        </form>
+      </div>
+
+      <div class="panel">
+        <div class="panel-head"><div><h2>Add Repair Details</h2></div></div>
+        <form method="post">
+          {% csrf_token %}
+          <input type="hidden" name="action" value="add_work">
+          {% for field in work_form %}
+            <div class="form-field">
+              <label>{{ field.label }}</label>
+              {{ field }}
+            </div>
+          {% endfor %}
+          <label style="display:flex;align-items:center;gap:8px;font-size:12px;margin-bottom:14px;">
+            <input type="checkbox" name="mark_resolved" value="1"> Mark complaint as Resolved / Completed
+          </label>
+          <button type="submit" class="primary-btn full">Log Repair Work</button>
+        </form>
+      </div>
+    {% else %}
+      <div class="panel">
+        <div class="panel-head"><div><h2>Status Tracking</h2></div></div>
+        <p class="muted">Your complaint is currently <b>{{ ticket.get_status_display }}</b>. Maintenance staff will update this ticket as repairs progress.</p>
+      </div>
+    {% endif %}
+  </aside>
+</div>
+{% endblock %}
