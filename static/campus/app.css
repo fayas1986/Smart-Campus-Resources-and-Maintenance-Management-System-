@@ -493,6 +493,7 @@ html, body {
   display: flex;
   flex-direction: column;
   gap: 20px;
+  min-width: 0;
 }
 
 .panel {
@@ -583,7 +584,7 @@ html, body {
 }
 
 /* Tables */
-.table-scroll { overflow: auto; }
+.table-scroll { overflow-x: auto; max-width: 100%; -webkit-overflow-scrolling: touch; }
 table { width: 100%; border-collapse: collapse; white-space: nowrap; }
 th {
   text-align: left;
