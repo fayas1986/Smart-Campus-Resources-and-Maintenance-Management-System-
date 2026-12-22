@@ -39,10 +39,16 @@ ROLE_PERMISSIONS = {
 def get_user_role(user):
     if not user or not user.is_authenticated:
         return None
+    cached = getattr(user, "_rbac_role", None)
+    if cached is not None:
+        return cached
     if user.is_superuser or user.is_staff:
-        return "admin"
-    profile = getattr(user, "campus_profile", None)
-    return profile.role if profile else "student"
+        role = "admin"
+    else:
+        profile = getattr(user, "campus_profile", None)
+        role = profile.role if profile else "student"
+    user._rbac_role = role
+    return role
 
 
 def get_role_permissions(user):

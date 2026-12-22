@@ -122,25 +122,41 @@ def dashboard(request):
     elif role in ("student", "faculty", "staff"):
         req_qs = req_qs.filter(reported_by=request.user)
 
+    issue_statuses = list(MaintenanceRequest.objects.values("status").annotate(total=Count("id")))
+    open_issues = sum(x["total"] for x in issue_statuses if x["status"] not in ("resolved", "closed"))
+    room_agg = Room.objects.aggregate(
+        total=Count("id"),
+        available=Count("id", filter=Q(status="available")),
+    )
+    asset_agg = Asset.objects.aggregate(
+        total=Sum("quantity"),
+        repair=Count("id", filter=Q(status__in=["repair", "damaged"])),
+    )
+    fee_agg = FeeTransaction.objects.aggregate(
+        paid=Sum("amount", filter=Q(status="paid")),
+        pending=Sum("amount", filter=Q(status="pending")),
+        overdue=Sum("amount", filter=Q(status="overdue")),
+    )
+
     context = {
         "user_role": role,
         "student_count": Student.objects.filter(status="active").count(),
         "faculty_count": Faculty.objects.count(),
         "course_count": Course.objects.filter(active=True).count(),
-        "open_issues": MaintenanceRequest.objects.exclude(status__in=["resolved", "closed"]).count(),
-        "rooms_total": Room.objects.count(),
-        "rooms_available": Room.objects.filter(status="available").count(),
-        "rooms_other": Room.objects.exclude(status="available").count(),
-        "assets_total": Asset.objects.aggregate(n=Sum("quantity"))["n"] or 0,
-        "assets_repair": Asset.objects.filter(status__in=["repair", "damaged"]).count(),
+        "open_issues": open_issues,
+        "rooms_total": room_agg["total"] or 0,
+        "rooms_available": room_agg["available"] or 0,
+        "rooms_other": (room_agg["total"] or 0) - (room_agg["available"] or 0),
+        "assets_total": asset_agg["total"] or 0,
+        "assets_repair": asset_agg["repair"] or 0,
         "requests": req_qs[:6],
         "events": AcademicEvent.objects.filter(event_date__gte=today).order_by("event_date")[:5],
         "transactions": FeeTransaction.objects.select_related("student").order_by("-id")[:5],
         "room_types": Room.objects.values("room_type").annotate(total=Count("id")).order_by("room_type"),
-        "issue_statuses": MaintenanceRequest.objects.values("status").annotate(total=Count("id")),
-        "fee_paid": FeeTransaction.objects.filter(status="paid").aggregate(n=Sum("amount"))["n"] or 0,
-        "fee_pending": FeeTransaction.objects.filter(status="pending").aggregate(n=Sum("amount"))["n"] or 0,
-        "fee_overdue": FeeTransaction.objects.filter(status="overdue").aggregate(n=Sum("amount"))["n"] or 0,
+        "issue_statuses": issue_statuses,
+        "fee_paid": fee_agg["paid"] or 0,
+        "fee_pending": fee_agg["pending"] or 0,
+        "fee_overdue": fee_agg["overdue"] or 0,
     }
     return render(request, "campus/dashboard.html", context)
 
@@ -290,7 +306,7 @@ def classroom_delete(request, pk):
 def lab_list(request):
     role = _user_role(request.user)
     status_filter = request.GET.get("status", "")
-    qs = Room.objects.select_related("building", "department").filter(room_type="laboratory")
+    qs = Room.objects.select_related("building", "department").prefetch_related("assets").filter(room_type="laboratory")
     total_labs = qs.count()
     available_labs = qs.filter(status="available").count()
     total_computers = qs.aggregate(n=Sum("computer_count"))["n"] or 0
@@ -724,20 +740,24 @@ def faculty_list(request):
     total_assigned = MaintenanceRequest.objects.filter(assigned_to__isnull=False).exclude(status__in=["resolved", "closed"]).count()
     total_completed = MaintenanceRequest.objects.filter(assigned_to__isnull=False, status__in=["resolved", "closed"]).count()
     page_obj, page_qs = _paginate(request, qs, per_page=10)
+    user_ids = [f.user_id for f in page_obj if f.user_id]
+    counts_by_user = {}
+    if user_ids:
+        for row in MaintenanceRequest.objects.filter(assigned_to_id__in=user_ids).values("assigned_to_id", "status").annotate(c=Count("id")):
+            uid = row["assigned_to_id"]
+            entry = counts_by_user.setdefault(uid, {"assigned": 0, "completed": 0})
+            if row["status"] in ("resolved", "closed"):
+                entry["completed"] += row["c"]
+            else:
+                entry["assigned"] += row["c"]
 
     faculty_rows = []
     for f in page_obj:
-        if f.user_id:
-            assigned_qs = MaintenanceRequest.objects.filter(assigned_to=f.user)
-            assigned_cnt = assigned_qs.exclude(status__in=["resolved", "closed"]).count()
-            completed_cnt = assigned_qs.filter(status__in=["resolved", "closed"]).count()
-        else:
-            assigned_cnt = 0
-            completed_cnt = 0
+        c_info = counts_by_user.get(f.user_id, {"assigned": 0, "completed": 0})
         faculty_rows.append({
             "faculty": f,
-            "assigned_count": assigned_cnt,
-            "completed_count": completed_cnt,
+            "assigned_count": c_info["assigned"],
+            "completed_count": c_info["completed"],
         })
 
     my_assigned = MaintenanceRequest.objects.select_related("room", "asset").filter(assigned_to=request.user).order_by("-created_at")[:10]

@@ -56,6 +56,8 @@ DATABASES = {"default": {
     "PASSWORD": os.getenv("DB_PASSWORD", ""),
     "HOST": os.getenv("DB_HOST", "127.0.0.1"),
     "PORT": DB_PORT,
+    "CONN_MAX_AGE": int(os.getenv("DB_CONN_MAX_AGE", "60")),
+    "CONN_HEALTH_CHECKS": True,
     "OPTIONS": DB_OPTIONS,
 }}
 AUTH_PASSWORD_VALIDATORS = [
