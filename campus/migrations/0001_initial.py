@@ -26,22 +26,6 @@ class Migration(migrations.Migration):
             ],
         ),
         migrations.CreateModel(
-            name='Asset',
-            fields=[
-                ('id', models.BigAutoField(auto_created=True, primary_key=True, serialize=False, verbose_name='ID')),
-                ('asset_tag', models.CharField(max_length=40, unique=True)),
-                ('name', models.CharField(max_length=150)),
-                ('serial_number', models.CharField(blank=True, max_length=100)),
-                ('quantity', models.PositiveIntegerField(default=1)),
-                ('purchase_date', models.DateField(blank=True, null=True)),
-                ('purchase_cost', models.DecimalField(decimal_places=2, default=0, max_digits=12)),
-                ('status', models.CharField(choices=[('available', 'Available'), ('allocated', 'Allocated'), ('repair', 'Under Repair'), ('retired', 'Retired')], default='available', max_length=20)),
-                ('warranty_until', models.DateField(blank=True, null=True)),
-                ('notes', models.TextField(blank=True)),
-                ('created_at', models.DateTimeField(auto_now_add=True)),
-            ],
-        ),
-        migrations.CreateModel(
             name='Department',
             fields=[
                 ('id', models.BigAutoField(auto_created=True, primary_key=True, serialize=False, verbose_name='ID')),
@@ -55,6 +39,54 @@ class Migration(migrations.Migration):
             fields=[
                 ('id', models.BigAutoField(auto_created=True, primary_key=True, serialize=False, verbose_name='ID')),
                 ('name', models.CharField(max_length=100, unique=True)),
+            ],
+        ),
+        migrations.CreateModel(
+            name='Building',
+            fields=[
+                ('id', models.BigAutoField(auto_created=True, primary_key=True, serialize=False, verbose_name='ID')),
+                ('name', models.CharField(max_length=120)),
+                ('code', models.CharField(max_length=20, unique=True)),
+                ('floors', models.PositiveSmallIntegerField(default=2)),
+                ('department', models.ForeignKey(blank=True, null=True, on_delete=django.db.models.deletion.SET_NULL, to='campus.department')),
+            ],
+        ),
+        migrations.CreateModel(
+            name='Room',
+            fields=[
+                ('id', models.BigAutoField(auto_created=True, primary_key=True, serialize=False, verbose_name='ID')),
+                ('room_number', models.CharField(max_length=20)),
+                ('name', models.CharField(blank=True, max_length=120)),
+                ('room_type', models.CharField(choices=[('classroom', 'Classroom'), ('laboratory', 'Laboratory'), ('seminar', 'Seminar Hall'), ('office', 'Office'), ('auditorium', 'Auditorium')], default='classroom', max_length=20)),
+                ('floor', models.PositiveSmallIntegerField(default=0)),
+                ('capacity', models.PositiveSmallIntegerField(default=40)),
+                ('status', models.CharField(choices=[('available', 'Available'), ('occupied', 'Occupied'), ('reserved', 'Reserved'), ('maintenance', 'Maintenance')], default='available', max_length=20)),
+                ('has_projector', models.BooleanField(default=False)),
+                ('has_ac', models.BooleanField(default=False)),
+                ('has_wifi', models.BooleanField(default=True)),
+                ('building', models.ForeignKey(on_delete=django.db.models.deletion.PROTECT, related_name='rooms', to='campus.building')),
+                ('department', models.ForeignKey(blank=True, null=True, on_delete=django.db.models.deletion.SET_NULL, to='campus.department')),
+            ],
+            options={
+                'ordering': ['building__name', 'room_number'],
+            },
+        ),
+        migrations.CreateModel(
+            name='Asset',
+            fields=[
+                ('id', models.BigAutoField(auto_created=True, primary_key=True, serialize=False, verbose_name='ID')),
+                ('asset_tag', models.CharField(max_length=40, unique=True)),
+                ('name', models.CharField(max_length=150)),
+                ('serial_number', models.CharField(blank=True, max_length=100)),
+                ('quantity', models.PositiveIntegerField(default=1)),
+                ('purchase_date', models.DateField(blank=True, null=True)),
+                ('purchase_cost', models.DecimalField(decimal_places=2, default=0, max_digits=12)),
+                ('status', models.CharField(choices=[('available', 'Available'), ('allocated', 'Allocated'), ('repair', 'Under Repair'), ('retired', 'Retired')], default='available', max_length=20)),
+                ('warranty_until', models.DateField(blank=True, null=True)),
+                ('notes', models.TextField(blank=True)),
+                ('created_at', models.DateTimeField(auto_now_add=True)),
+                ('category', models.ForeignKey(blank=True, null=True, on_delete=django.db.models.deletion.SET_NULL, to='campus.resourcecategory')),
+                ('room', models.ForeignKey(blank=True, null=True, on_delete=django.db.models.deletion.SET_NULL, related_name='assets', to='campus.room')),
             ],
         ),
         migrations.CreateModel(
@@ -83,16 +115,6 @@ class Migration(migrations.Migration):
                 ('performed_by', models.CharField(blank=True, max_length=150)),
                 ('notes', models.TextField(blank=True)),
                 ('asset', models.ForeignKey(on_delete=django.db.models.deletion.CASCADE, related_name='calibrations', to='campus.asset')),
-            ],
-        ),
-        migrations.CreateModel(
-            name='Building',
-            fields=[
-                ('id', models.BigAutoField(auto_created=True, primary_key=True, serialize=False, verbose_name='ID')),
-                ('name', models.CharField(max_length=120)),
-                ('code', models.CharField(max_length=20, unique=True)),
-                ('floors', models.PositiveSmallIntegerField(default=2)),
-                ('department', models.ForeignKey(blank=True, null=True, on_delete=django.db.models.deletion.SET_NULL, to='campus.department')),
             ],
         ),
         migrations.CreateModel(
@@ -136,6 +158,7 @@ class Migration(migrations.Migration):
                 ('asset', models.ForeignKey(blank=True, null=True, on_delete=django.db.models.deletion.SET_NULL, related_name='maintenance_requests', to='campus.asset')),
                 ('assigned_to', models.ForeignKey(blank=True, null=True, on_delete=django.db.models.deletion.SET_NULL, related_name='assigned_requests', to=settings.AUTH_USER_MODEL)),
                 ('reported_by', models.ForeignKey(null=True, on_delete=django.db.models.deletion.SET_NULL, related_name='reported_requests', to=settings.AUTH_USER_MODEL)),
+                ('room', models.ForeignKey(blank=True, null=True, on_delete=django.db.models.deletion.SET_NULL, related_name='maintenance_requests', to='campus.room')),
             ],
         ),
         migrations.CreateModel(
@@ -150,31 +173,6 @@ class Migration(migrations.Migration):
                 ('request', models.ForeignKey(on_delete=django.db.models.deletion.CASCADE, related_name='records', to='campus.maintenancerequest')),
             ],
         ),
-        migrations.AddField(
-            model_name='asset',
-            name='category',
-            field=models.ForeignKey(blank=True, null=True, on_delete=django.db.models.deletion.SET_NULL, to='campus.resourcecategory'),
-        ),
-        migrations.CreateModel(
-            name='Room',
-            fields=[
-                ('id', models.BigAutoField(auto_created=True, primary_key=True, serialize=False, verbose_name='ID')),
-                ('room_number', models.CharField(max_length=20)),
-                ('name', models.CharField(blank=True, max_length=120)),
-                ('room_type', models.CharField(choices=[('classroom', 'Classroom'), ('laboratory', 'Laboratory'), ('seminar', 'Seminar Hall'), ('office', 'Office'), ('auditorium', 'Auditorium')], default='classroom', max_length=20)),
-                ('floor', models.PositiveSmallIntegerField(default=0)),
-                ('capacity', models.PositiveSmallIntegerField(default=40)),
-                ('status', models.CharField(choices=[('available', 'Available'), ('occupied', 'Occupied'), ('reserved', 'Reserved'), ('maintenance', 'Maintenance')], default='available', max_length=20)),
-                ('has_projector', models.BooleanField(default=False)),
-                ('has_ac', models.BooleanField(default=False)),
-                ('has_wifi', models.BooleanField(default=True)),
-                ('building', models.ForeignKey(on_delete=django.db.models.deletion.PROTECT, related_name='rooms', to='campus.building')),
-                ('department', models.ForeignKey(blank=True, null=True, on_delete=django.db.models.deletion.SET_NULL, to='campus.department')),
-            ],
-            options={
-                'ordering': ['building__name', 'room_number'],
-            },
-        ),
         migrations.CreateModel(
             name='ResourceAllocation',
             fields=[
@@ -188,16 +186,6 @@ class Migration(migrations.Migration):
                 ('asset', models.ForeignKey(on_delete=django.db.models.deletion.PROTECT, related_name='allocations', to='campus.asset')),
                 ('room', models.ForeignKey(blank=True, null=True, on_delete=django.db.models.deletion.SET_NULL, to='campus.room')),
             ],
-        ),
-        migrations.AddField(
-            model_name='maintenancerequest',
-            name='room',
-            field=models.ForeignKey(blank=True, null=True, on_delete=django.db.models.deletion.SET_NULL, related_name='maintenance_requests', to='campus.room'),
-        ),
-        migrations.AddField(
-            model_name='asset',
-            name='room',
-            field=models.ForeignKey(blank=True, null=True, on_delete=django.db.models.deletion.SET_NULL, related_name='assets', to='campus.room'),
         ),
         migrations.CreateModel(
             name='Student',
