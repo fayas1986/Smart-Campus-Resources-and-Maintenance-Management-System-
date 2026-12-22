@@ -248,10 +248,13 @@ def classroom_detail(request, pk):
             messages.success(request, f"Availability updated to {room.get_status_display()}.")
             return redirect("classroom_detail", pk=room.pk)
 
+    req_qs = room.maintenance_requests.order_by("-created_at")
+    if role in ("student", "staff"):
+        req_qs = req_qs.filter(reported_by=request.user)
     return render(request, "campus/classroom_detail.html", {
         "room": room,
         "assets": room.assets.select_related("category").all(),
-        "requests": room.maintenance_requests.order_by("-created_at")[:10],
+        "requests": req_qs[:10],
         "statuses": Room.STATUSES,
         "user_role": role,
     })
@@ -670,7 +673,8 @@ def student_list(request):
 def student_detail(request, pk):
     student = get_object_or_404(Student.objects.select_related("department", "user"), pk=pk)
     role = get_user_role(request.user)
-    complaints = MaintenanceRequest.objects.select_related("room", "asset", "assigned_to").filter(reported_by=student.user).order_by("-created_at") if student.user_id else MaintenanceRequest.objects.none()
+    can_view_complaints = role not in ("student", "staff") or (student.user_id and student.user_id == request.user.id)
+    complaints = MaintenanceRequest.objects.select_related("room", "asset", "assigned_to").filter(reported_by=student.user).order_by("-created_at") if (student.user_id and can_view_complaints) else MaintenanceRequest.objects.none()
     pending_complaints = complaints.exclude(status__in=["resolved", "closed"])
     return render(request, "campus/student_detail.html", {
         "student": student,
@@ -769,8 +773,9 @@ def faculty_list(request):
 def faculty_detail(request, pk):
     fac = get_object_or_404(Faculty.objects.select_related("department", "user"), pk=pk)
     role = get_user_role(request.user)
-    assigned_tickets = MaintenanceRequest.objects.select_related("room", "asset").filter(assigned_to=fac.user).order_by("-created_at") if fac.user_id else MaintenanceRequest.objects.none()
-    repair_logs = MaintenanceRecord.objects.select_related("request").filter(technician=fac.user).order_by("-recorded_at") if fac.user_id else MaintenanceRecord.objects.none()
+    can_view_work = role in ("admin", "technician") or (role == "faculty" and fac.user_id and fac.user_id == request.user.id)
+    assigned_tickets = MaintenanceRequest.objects.select_related("room", "asset").filter(assigned_to=fac.user).order_by("-created_at") if (fac.user_id and can_view_work) else MaintenanceRequest.objects.none()
+    repair_logs = MaintenanceRecord.objects.select_related("request").filter(technician=fac.user).order_by("-recorded_at") if (fac.user_id and can_view_work) else MaintenanceRecord.objects.none()
     return render(request, "campus/faculty_detail.html", {
         "faculty": fac,
         "assigned_tickets": assigned_tickets,
@@ -831,12 +836,16 @@ def maintenance_detail(request, pk):
     if role in ("student", "staff") and item.reported_by_id != request.user.id:
         messages.error(request, "Access denied: you can only view your own maintenance complaints.")
         return redirect("maintenance_list")
+    if role == "faculty" and item.reported_by_id != request.user.id and item.assigned_to_id != request.user.id:
+        messages.error(request, "Access denied: you can only view complaints reported by or assigned to you.")
+        return redirect("maintenance_list")
     User = get_user_model()
     technicians = User.objects.filter(campus_profile__role__in=["technician", "faculty"]) | User.objects.filter(is_staff=True)
     technicians = technicians.distinct()
     work_form = MaintenanceRecordForm()
 
-    if request.method == "POST" and role in ("admin", "technician", "faculty"):
+    can_handle = role in ("admin", "technician") or (role == "faculty" and item.assigned_to_id == request.user.id)
+    if request.method == "POST" and can_handle:
         action = request.POST.get("action")
         if action == "update_ticket":
             new_status = request.POST.get("status")
