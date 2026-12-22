@@ -36,7 +36,6 @@ urlpatterns = [
     path("maintenance/<int:pk>/", views.maintenance_detail, name="maintenance_detail"),
     path("maintenance/<int:pk>/edit/", views.edit_maintenance, name="edit_maintenance"),
     path("maintenance/<int:pk>/delete/", views.delete_maintenance, name="delete_maintenance"),
-    path("maintenance/<int:pk>/status/", views.update_request_status, name="update_request_status"),
     path("allocations/new/", views.create_allocation, name="create_allocation"),
     path("allocations/<int:pk>/return/", views.return_allocation, name="return_allocation"),
     path("reports/", views.reports, name="reports"),

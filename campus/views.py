@@ -2,7 +2,7 @@ from django.contrib import messages
 from django.contrib.auth import get_user_model
 from django.contrib.auth.decorators import login_required
 from django.core.paginator import Paginator
-from django.db import connection
+from django.db import connection, transaction
 from django.db.models import Count, Q, Sum, Value
 from django.db.models.functions import Concat
 from django.shortcuts import get_object_or_404, redirect, render
@@ -14,10 +14,6 @@ from .models import (
     MaintenanceRecord, MaintenanceRequest, ResourceAllocation, Room, Student,
 )
 from .rbac import get_user_role, require_roles
-
-
-def _user_role(user):
-    return get_user_role(user)
 
 
 def _paginate(request, queryset, per_page=15):
@@ -33,7 +29,7 @@ def campus_search(request):
     q = request.GET.get("q", "").strip()
     mod_filter = request.GET.get("type", "all")
     sort_by = request.GET.get("sort", "relevance")
-    role = _user_role(request.user)
+    role = get_user_role(request.user)
     students = Student.objects.none()
     faculty = Faculty.objects.none()
     classrooms = Room.objects.none()
@@ -116,7 +112,7 @@ def campus_search(request):
 @login_required
 def dashboard(request):
     today = timezone.localdate()
-    role = _user_role(request.user)
+    role = get_user_role(request.user)
     req_qs = MaintenanceRequest.objects.select_related("room", "assigned_to").order_by("-created_at")
     if role == "technician":
         req_qs = req_qs.filter(assigned_to=request.user)
@@ -167,7 +163,13 @@ def dashboard(request):
 
 @login_required
 def records(request, section):
-    role = _user_role(request.user)
+    role = get_user_role(request.user)
+    if section in ("allocations", "damaged", "courses") and role != "admin":
+        messages.error(request, "Access denied: your role does not have permission for this section.")
+        return redirect("dashboard")
+    if section == "my_tasks" and role not in ("admin", "faculty", "technician"):
+        messages.error(request, "Access denied: only staff and technicians have assigned tasks.")
+        return redirect("dashboard")
     maint_qs = MaintenanceRequest.objects.select_related("room", "asset", "assigned_to", "reported_by").order_by("-created_at")
     if section == "my_tasks":
         maint_qs = maint_qs.filter(assigned_to=request.user)
@@ -201,7 +203,7 @@ def records(request, section):
 
 @login_required
 def classroom_list(request):
-    role = _user_role(request.user)
+    role = get_user_role(request.user)
     status_filter = request.GET.get("status", "")
     base_qs = Room.objects.select_related("building", "department").filter(room_type="classroom")
     agg = base_qs.aggregate(
@@ -236,7 +238,7 @@ def classroom_list(request):
 @login_required
 def classroom_detail(request, pk):
     room = get_object_or_404(Room.objects.select_related("building", "department"), pk=pk, room_type="classroom")
-    role = _user_role(request.user)
+    role = get_user_role(request.user)
     if request.method == "POST" and role == "admin":
         new_status = request.POST.get("status")
         if new_status in dict(Room.STATUSES):
@@ -292,9 +294,6 @@ def classroom_edit(request, pk):
 @require_roles("admin")
 def classroom_delete(request, pk):
     room = get_object_or_404(Room, pk=pk, room_type="classroom")
-    if _user_role(request.user) != "admin":
-        messages.error(request, "Only administrators can delete classrooms.")
-        return redirect("classroom_list")
     if request.method == "POST":
         label = str(room)
         room_pk = str(room.pk)
@@ -307,7 +306,7 @@ def classroom_delete(request, pk):
 
 @login_required
 def lab_list(request):
-    role = _user_role(request.user)
+    role = get_user_role(request.user)
     status_filter = request.GET.get("status", "")
     base_qs = Room.objects.select_related("building", "department").prefetch_related("assets").filter(room_type="laboratory")
     lab_agg = base_qs.aggregate(
@@ -350,7 +349,7 @@ def lab_list(request):
 @login_required
 def lab_detail(request, pk):
     lab = get_object_or_404(Room.objects.select_related("building", "department"), pk=pk, room_type="laboratory")
-    role = _user_role(request.user)
+    role = get_user_role(request.user)
     if request.method == "POST" and role == "admin":
         new_status = request.POST.get("status")
         if new_status in dict(Room.STATUSES):
@@ -377,9 +376,6 @@ def lab_detail(request, pk):
 @login_required
 @require_roles("admin")
 def lab_create(request):
-    if _user_role(request.user) != "admin":
-        messages.error(request, "Only administrators can add laboratories.")
-        return redirect("lab_list")
     if request.method == "POST":
         form = LabForm(request.POST)
         if form.is_valid():
@@ -398,9 +394,6 @@ def lab_create(request):
 @require_roles("admin")
 def lab_edit(request, pk):
     lab = get_object_or_404(Room, pk=pk, room_type="laboratory")
-    if _user_role(request.user) != "admin":
-        messages.error(request, "Only administrators can edit laboratories.")
-        return redirect("lab_list")
     if request.method == "POST":
         form = LabForm(request.POST, instance=lab)
         if form.is_valid():
@@ -417,9 +410,6 @@ def lab_edit(request, pk):
 @require_roles("admin")
 def lab_delete(request, pk):
     lab = get_object_or_404(Room, pk=pk, room_type="laboratory")
-    if _user_role(request.user) != "admin":
-        messages.error(request, "Only administrators can delete laboratories.")
-        return redirect("lab_list")
     if request.method == "POST":
         label = str(lab)
         lab_pk = str(lab.pk)
@@ -437,20 +427,24 @@ def audit_logs(request):
     logs = AuditLog.objects.select_related("actor").all()
     if filter_type == "deleted":
         logs = logs.filter(action__startswith="DELETE_")
+    counts = AuditLog.objects.aggregate(
+        total=Count("id"),
+        deleted=Count("id", filter=Q(action__startswith="DELETE_")),
+    )
     page_obj, page_qs = _paginate(request, logs, per_page=20)
     return render(request, "campus/audit_logs.html", {
         "logs": page_obj,
         "page_obj": page_obj,
         "page_qs": page_qs,
         "filter_type": filter_type,
-        "deleted_count": AuditLog.objects.filter(action__startswith="DELETE_").count(),
-        "total_count": AuditLog.objects.count(),
+        "deleted_count": counts["deleted"] or 0,
+        "total_count": counts["total"] or 0,
     })
 
 
 @login_required
 def resource_list(request):
-    role = _user_role(request.user)
+    role = get_user_role(request.user)
     status_filter = request.GET.get("status", "")
     asset_agg = Asset.objects.aggregate(
         total=Sum("quantity"),
@@ -495,7 +489,7 @@ def resource_list(request):
 @login_required
 def resource_detail(request, pk):
     asset = get_object_or_404(Asset.objects.select_related("category", "room"), pk=pk)
-    role = _user_role(request.user)
+    role = get_user_role(request.user)
     allocations = asset.allocations.select_related("room", "allocated_by").order_by("-allocated_at")
     active_alloc = sum(al.quantity for al in allocations if al.returned_at is None)
     available_qty = 0 if asset.status in ("repair", "damaged", "retired") else max(0, asset.quantity - active_alloc)
@@ -511,9 +505,6 @@ def resource_detail(request, pk):
 @login_required
 @require_roles("admin")
 def create_resource(request):
-    if _user_role(request.user) != "admin":
-        messages.error(request, "Only administrators can add resources.")
-        return redirect("resource_list")
     if request.method == "POST":
         form = AssetForm(request.POST)
         if form.is_valid():
@@ -530,9 +521,6 @@ def create_resource(request):
 @require_roles("admin")
 def edit_resource(request, pk):
     asset = get_object_or_404(Asset, pk=pk)
-    if _user_role(request.user) != "admin":
-        messages.error(request, "Only administrators can update resources.")
-        return redirect("resource_list")
     if request.method == "POST":
         form = AssetForm(request.POST, instance=asset)
         if form.is_valid():
@@ -549,9 +537,6 @@ def edit_resource(request, pk):
 @require_roles("admin")
 def delete_resource(request, pk):
     asset = get_object_or_404(Asset, pk=pk)
-    if _user_role(request.user) != "admin":
-        messages.error(request, "Only administrators can delete resources.")
-        return redirect("resource_list")
     if request.method == "POST":
         tag = asset.asset_tag
         asset_pk = str(pk)
@@ -567,7 +552,7 @@ def delete_resource(request, pk):
 
 @login_required
 def maintenance_list(request):
-    role = _user_role(request.user)
+    role = get_user_role(request.user)
     status_filter = request.GET.get("status", "")
     qs = MaintenanceRequest.objects.select_related("room", "asset", "assigned_to", "reported_by").order_by("-created_at")
     if role in ("student", "faculty", "staff"):
@@ -621,7 +606,7 @@ def create_maintenance(request):
 @login_required
 def edit_maintenance(request, pk):
     item = get_object_or_404(MaintenanceRequest, pk=pk)
-    role = _user_role(request.user)
+    role = get_user_role(request.user)
     if role != "admin" and not (item.reported_by == request.user and item.status == "open"):
         messages.error(request, "You can only edit your own open complaints.")
         return redirect("maintenance_detail", pk=item.pk)
@@ -640,7 +625,7 @@ def edit_maintenance(request, pk):
 @login_required
 def delete_maintenance(request, pk):
     item = get_object_or_404(MaintenanceRequest, pk=pk)
-    role = _user_role(request.user)
+    role = get_user_role(request.user)
     if role != "admin" and not (item.reported_by == request.user and item.status == "open"):
         messages.error(request, "Only administrators (or the reporter while open) can delete complaints.")
         return redirect("maintenance_list")
@@ -656,7 +641,7 @@ def delete_maintenance(request, pk):
 
 @login_required
 def student_list(request):
-    role = _user_role(request.user)
+    role = get_user_role(request.user)
     qs = Student.objects.select_related("department", "user").order_by("student_id")
     st_agg = qs.aggregate(
         total=Count("id"),
@@ -684,7 +669,7 @@ def student_list(request):
 @login_required
 def student_detail(request, pk):
     student = get_object_or_404(Student.objects.select_related("department", "user"), pk=pk)
-    role = _user_role(request.user)
+    role = get_user_role(request.user)
     complaints = MaintenanceRequest.objects.select_related("room", "asset", "assigned_to").filter(reported_by=student.user).order_by("-created_at") if student.user_id else MaintenanceRequest.objects.none()
     pending_complaints = complaints.exclude(status__in=["resolved", "closed"])
     return render(request, "campus/student_detail.html", {
@@ -698,9 +683,6 @@ def student_detail(request, pk):
 @login_required
 @require_roles("admin")
 def student_create(request):
-    if _user_role(request.user) != "admin":
-        messages.error(request, "Only administrators can add students.")
-        return redirect("student_list")
     if request.method == "POST":
         form = StudentForm(request.POST)
         if form.is_valid():
@@ -717,9 +699,6 @@ def student_create(request):
 @require_roles("admin")
 def student_edit(request, pk):
     st = get_object_or_404(Student, pk=pk)
-    if _user_role(request.user) != "admin":
-        messages.error(request, "Only administrators can edit students.")
-        return redirect("student_list")
     if request.method == "POST":
         form = StudentForm(request.POST, instance=st)
         if form.is_valid():
@@ -736,9 +715,6 @@ def student_edit(request, pk):
 @require_roles("admin")
 def student_delete(request, pk):
     st = get_object_or_404(Student, pk=pk)
-    if _user_role(request.user) != "admin":
-        messages.error(request, "Only administrators can delete students.")
-        return redirect("student_list")
     if request.method == "POST":
         sname = st.full_name
         st_pk = str(st.pk)
@@ -751,7 +727,7 @@ def student_delete(request, pk):
 
 @login_required
 def faculty_list(request):
-    role = _user_role(request.user)
+    role = get_user_role(request.user)
     qs = Faculty.objects.select_related("department", "user").order_by("employee_id")
     total_assigned = MaintenanceRequest.objects.filter(assigned_to__isnull=False).exclude(status__in=["resolved", "closed"]).count()
     total_completed = MaintenanceRequest.objects.filter(assigned_to__isnull=False, status__in=["resolved", "closed"]).count()
@@ -792,7 +768,7 @@ def faculty_list(request):
 @login_required
 def faculty_detail(request, pk):
     fac = get_object_or_404(Faculty.objects.select_related("department", "user"), pk=pk)
-    role = _user_role(request.user)
+    role = get_user_role(request.user)
     assigned_tickets = MaintenanceRequest.objects.select_related("room", "asset").filter(assigned_to=fac.user).order_by("-created_at") if fac.user_id else MaintenanceRequest.objects.none()
     repair_logs = MaintenanceRecord.objects.select_related("request").filter(technician=fac.user).order_by("-recorded_at") if fac.user_id else MaintenanceRecord.objects.none()
     return render(request, "campus/faculty_detail.html", {
@@ -806,9 +782,6 @@ def faculty_detail(request, pk):
 @login_required
 @require_roles("admin")
 def faculty_create(request):
-    if _user_role(request.user) != "admin":
-        messages.error(request, "Only administrators can add faculty members.")
-        return redirect("faculty_list")
     if request.method == "POST":
         form = FacultyForm(request.POST)
         if form.is_valid():
@@ -825,9 +798,6 @@ def faculty_create(request):
 @require_roles("admin")
 def faculty_edit(request, pk):
     fac = get_object_or_404(Faculty, pk=pk)
-    if _user_role(request.user) != "admin":
-        messages.error(request, "Only administrators can edit faculty members.")
-        return redirect("faculty_list")
     if request.method == "POST":
         form = FacultyForm(request.POST, instance=fac)
         if form.is_valid():
@@ -844,9 +814,6 @@ def faculty_edit(request, pk):
 @require_roles("admin")
 def faculty_delete(request, pk):
     fac = get_object_or_404(Faculty, pk=pk)
-    if _user_role(request.user) != "admin":
-        messages.error(request, "Only administrators can delete faculty members.")
-        return redirect("faculty_list")
     if request.method == "POST":
         fname = fac.full_name
         fac_pk = str(fac.pk)
@@ -860,7 +827,10 @@ def faculty_delete(request, pk):
 @login_required
 def maintenance_detail(request, pk):
     item = get_object_or_404(MaintenanceRequest.objects.select_related("room", "asset", "reported_by", "assigned_to"), pk=pk)
-    role = _user_role(request.user)
+    role = get_user_role(request.user)
+    if role in ("student", "staff") and item.reported_by_id != request.user.id:
+        messages.error(request, "Access denied: you can only view your own maintenance complaints.")
+        return redirect("maintenance_list")
     User = get_user_model()
     technicians = User.objects.filter(campus_profile__role__in=["technician", "faculty"]) | User.objects.filter(is_staff=True)
     technicians = technicians.distinct()
@@ -918,12 +888,24 @@ def create_allocation(request):
     if request.method == "POST":
         form = ResourceAllocationForm(request.POST)
         if form.is_valid():
-            item = form.save(commit=False)
-            item.allocated_by = request.user
-            item.save()
-            item.asset.status = "allocated"
-            item.asset.save(update_fields=["status"])
-            AuditLog.objects.create(actor=request.user, action="CREATE_ALLOCATION", object_type="ResourceAllocation", object_id=str(item.pk), details=f"{item.asset.asset_tag} x{item.quantity} -> {item.allocated_to}")
+            with transaction.atomic():
+                asset = Asset.objects.select_for_update().get(pk=form.cleaned_data["asset"].pk)
+                if asset.status in ("repair", "damaged", "retired"):
+                    messages.error(request, f"{asset.asset_tag} is currently {asset.get_status_display()} and cannot be allocated.")
+                    return render(request, "campus/form.html", {"form": form, "title": "Allocate a Resource"})
+                active_alloc = ResourceAllocation.objects.filter(asset=asset, returned_at__isnull=True).aggregate(n=Sum("quantity"))["n"] or 0
+                requested_qty = form.cleaned_data["quantity"]
+                if requested_qty <= 0 or active_alloc + requested_qty > asset.quantity:
+                    avail = max(0, asset.quantity - active_alloc)
+                    messages.error(request, f"Cannot allocate {requested_qty} unit(s): only {avail} available.")
+                    return render(request, "campus/form.html", {"form": form, "title": "Allocate a Resource"})
+                item = form.save(commit=False)
+                item.allocated_by = request.user
+                item.save()
+                if active_alloc + requested_qty >= asset.quantity:
+                    asset.status = "allocated"
+                    asset.save(update_fields=["status"])
+                AuditLog.objects.create(actor=request.user, action="CREATE_ALLOCATION", object_type="ResourceAllocation", object_id=str(item.pk), details=f"{asset.asset_tag} x{item.quantity} -> {item.allocated_to}")
             messages.success(request, "Resource allocation recorded.")
             return redirect("records", section="allocations")
     else:
@@ -943,11 +925,6 @@ def return_allocation(request, pk):
         AuditLog.objects.create(actor=request.user, action="RETURN_ALLOCATION", object_type="ResourceAllocation", object_id=str(alloc.pk), details=f"{alloc.asset.asset_tag} returned from {alloc.allocated_to}")
         messages.success(request, f"Returned {alloc.asset.asset_tag} to available pool.")
     return redirect("records", section="allocations")
-
-
-@login_required
-def update_request_status(request, pk):
-    return maintenance_detail(request, pk)
 
 
 @login_required

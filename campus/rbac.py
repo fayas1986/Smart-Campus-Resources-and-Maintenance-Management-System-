@@ -56,10 +56,6 @@ def get_role_permissions(user):
     return ROLE_PERMISSIONS.get(role, set())
 
 
-def has_permission(user, perm):
-    return perm in get_role_permissions(user)
-
-
 def require_roles(*allowed_roles):
     """Decorator enforcing role-based access control on views."""
     def decorator(view_func):
