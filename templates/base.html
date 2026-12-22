@@ -4,9 +4,10 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap">
-<link rel="stylesheet" href="{% static 'campus/app.css' %}?v=7">
+<link rel="stylesheet" href="{% static 'campus/app.css' %}?v=8">
 </head><body>
 <div class="app-shell" id="appShell">
+<div class="sidebar-backdrop" id="sidebarBackdrop"></div>
 <aside class="sidebar"><div class="brand"><span class="brand-mark">A</span><span><b>ACADEMIA</b><small>CONNECT</small></span></div>
 <div class="side-label">WORKSPACE</div>
 <a class="nav-link {% if request.resolver_match.url_name == 'dashboard' %}active{% endif %}" href="{% url 'dashboard' %}">
@@ -98,13 +99,24 @@
 (function() {
   var shell = document.getElementById('appShell');
   var btn = document.getElementById('sidebarToggle');
-  if (shell && localStorage.getItem('ac_sidebar_hidden') === '1') {
+  var backdrop = document.getElementById('sidebarBackdrop');
+  var isMobile = function() { return window.innerWidth <= 768; };
+  if (shell && !isMobile() && localStorage.getItem('ac_sidebar_hidden') === '1') {
     shell.classList.add('sidebar-hidden');
   }
   if (btn && shell) {
     btn.addEventListener('click', function() {
-      shell.classList.toggle('sidebar-hidden');
-      localStorage.setItem('ac_sidebar_hidden', shell.classList.contains('sidebar-hidden') ? '1' : '0');
+      if (isMobile()) {
+        shell.classList.toggle('mobile-nav-open');
+      } else {
+        shell.classList.toggle('sidebar-hidden');
+        localStorage.setItem('ac_sidebar_hidden', shell.classList.contains('sidebar-hidden') ? '1' : '0');
+      }
+    });
+  }
+  if (backdrop && shell) {
+    backdrop.addEventListener('click', function() {
+      shell.classList.remove('mobile-nav-open');
     });
   }
 })();
